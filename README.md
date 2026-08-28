@@ -6,6 +6,44 @@ The system uses Google ADK for agent execution, Ollama for local model inference
 
 ---
 
+## 🎬 DebateArena in Action
+
+### 🏠 Start a Debate
+
+Enter any motion and let autonomous AI agents take opposing sides.
+
+<p align="center">
+  <img src="docs/screenshots/home.png" width="900" alt="DebateArena AI Home Screen">
+</p>
+
+### ⚔️ Multi-Agent Debate
+
+PRO and CON agents independently construct arguments and directly rebut each other's claims.
+
+<p align="center">
+  <img src="docs/screenshots/debate.png" width="900" alt="DebateArena AI Live Debate">
+</p>
+
+### 🏆 AI Judge Verdict
+
+An independent Judge Agent evaluates both sides and selects the winner based on argument quality.
+
+<p align="center">
+  <img src="docs/screenshots/verdict.png" width="900" alt="DebateArena AI Verdict">
+</p>
+
+### 🧠 Argument Analysis
+
+DebateArena identifies the strongest and weakest arguments along with logical fallacies detected during the debate.
+
+<p align="center">
+  <img src="docs/screenshots/conclusion.png" width="900" alt="DebateArena AI Argument Analysis">
+</p>
+
+---
+
+---
+
 ## Overview
 
 Enter any debate motion such as:
