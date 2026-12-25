@@ -1,99 +1,109 @@
-# DebateArena AI
-
-DebateArena AI is a multi-agent AI debate platform where autonomous AI agents argue opposing sides of a topic, rebut each other, and are evaluated by an independent AI judge.
-
-The system uses Google ADK for agent execution, Ollama for local model inference, Gemma 3 4B as the language model, FastAPI for the backend, and React for the interactive frontend.
-
----
-
-## 🎬 DebateArena in Action
-
-### 🏠 Start a Debate
-
-Enter any motion and let autonomous AI agents take opposing sides.
+<h1 align="center">DebateArena AI</h1>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="900" alt="DebateArena AI Home Screen">
+Two AI speakers argue any motion with real sources.<br>
+Three AI judges read the debate both ways round and decide. Or take a side yourself.
 </p>
-
-### ⚔️ Multi-Agent Debate
-
-PRO and CON agents independently construct arguments and directly rebut each other's claims.
 
 <p align="center">
-  <img src="docs/screenshots/debate.png" width="900" alt="DebateArena AI Live Debate">
+  <img src="docs/screenshots/demo.gif" width="900" alt="The home screen folds into a debate, speeches stream in, and the verdict is revealed">
 </p>
-
-### 🏆 AI Judge Verdict
-
-An independent Judge Agent evaluates both sides and selects the winner based on argument quality.
 
 <p align="center">
-  <img src="docs/screenshots/verdict.png" width="900" alt="DebateArena AI Verdict">
+  <img src="https://github.com/pranavv-7124/DebateArena-AI/actions/workflows/checks.yml/badge.svg" alt="Checks">
 </p>
 
-### 🧠 Argument Analysis
+## The debate
 
-DebateArena identifies the strongest and weakest arguments along with logical fallacies detected during the debate.
+Speeches stream in as they are written. Citations open their source, confirmed claims are underlined in green, and claims the evidence contradicts get a red wave. The **flow sheet** on the right does what competitive debaters do on paper: it follows every point, who answered it, and which ones were dropped.
 
-<p align="center">
-  <img src="docs/screenshots/conclusion.png" width="900" alt="DebateArena AI Argument Analysis">
-</p>
+<img src="docs/screenshots/debate.png" alt="A rebuttal with a contradicted claim marked, next to the flow sheet">
 
----
+## The verdict
 
----
+You vote before the debate and again at the end, before you see the result, so you find out whether it changed your mind.
 
-## Overview
+<img src="docs/screenshots/verdict.png" alt="Con wins, 7.4 to 6.5, with scores for each criterion">
 
-Enter any debate motion such as:
+<img src="docs/screenshots/judges.png" alt="Three ballots with reasons, and the best lines from each side">
 
-> Should AI replace teachers?
+## Six ways to argue
 
-DebateArena AI automatically runs a structured debate between multiple AI agents.
+<img src="docs/screenshots/formats.png" alt="Quickfire, Oxford, Cross-examination, Lincoln–Douglas, Parliamentary and Socratic formats, drawn as sequences of turns">
 
-The system includes:
+Formats are data, so a new one is a list of turns in [`formats.py`](backend/debate/formats.py) and never touches the engine.
 
-- Moderator Agent
-- PRO Agent
-- CON Agent
-- PRO Rebuttal Agent
-- CON Rebuttal Agent
-- Judge Agent
+## What makes the answers more accurate
 
-Each agent has a specialized role and operates under strict prompting rules.
+Small local models drift, invent statistics and favour whoever they read first. Each problem has a specific countermeasure, and wherever possible the check is plain code rather than another model.
 
----
+| Problem | What DebateArena does |
+|---|---|
+| Invented facts | Passages are retrieved from Wikipedia, ranked with BM25 and numbered before anyone speaks. Citations to sources that do not exist, and figures found in no source, are flagged by code. |
+| Overstated evidence | A fact-checker compares each speech with the passages. A ruling only counts if it names a real source and a sentence that was really spoken. |
+| Switching sides | Each main speech is checked for its stance. If it drifted, it is rewritten once with a correction. |
+| Talking past each other | Every speaker sees the whole debate and the list of opposing points it has not answered yet. |
+| Judges favouring the first speaker | Every judge reads the debate twice, once with each side first. Scores are averaged, and a judge who flips is marked as unreliable. |
+| One judge's blind spots | A panel of three weighs logic, evidence and clash differently. The majority wins. |
+| Invented quotes in the verdict | Each quote is matched to the transcript and removed if nobody said it. |
+| Scores that do not add up | The winner, deductions and confidence are calculated in code. In a dead heat, the side proposing the motion loses, as in real debating. |
+| Long debates cut off silently | The context window is set explicitly, because Ollama's default can drop the start of a long prompt without warning. |
 
-## Debate Pipeline
+These reduce errors; they do not remove them. A "confirmed" mark means a retrieved passage agrees, not that the claim is beyond doubt.
+
+## More to try
+
+- **Argue against the AI.** Type or dictate your speeches, tap an opposing point to answer it, and get advice from the judges.
+- **Ask from the floor.** In the Oxford format you put one question to both sides.
+- **Pick a voice.** Analyst, firebrand, philosopher or storyteller, separately for each side.
+- **Replay anything.** Finished debates are saved, with pause, speed and skip.
+- **Take it with you.** Save the verdict as a picture or the whole debate as a transcript.
+
+## How it works
+
+```mermaid
+flowchart LR
+    T[Your topic] --> M[Moderator<br>motion, terms, burdens]
+    M --> R[Research<br>numbered sources]
+    R --> S[Speakers<br>pro, con or you]
+    S --> C{Checks<br>stance, citations, facts}
+    C --> F[Flow sheet]
+    F --> S
+    F --> J[Three judges<br>each reads both orders]
+    J --> V[Verdict<br>calculated in code]
+```
+
+The engine records a debate as a list of events. The live screen, the replay and the transcript are all read from that one list, streamed to the browser with server-sent events.
+
+| Part | Built with |
+|---|---|
+| Agents | Google ADK, LiteLLM, Gemma 3 through Ollama (or any hosted model) |
+| Engine and API | Python, FastAPI, Pydantic, SQLite |
+| Interface | React, Vite, Framer Motion |
 
 ```text
-User Topic
-    │
-    ▼
-Moderator Agent
-    │
-    ▼
-┌───────────────┐
-│               │
-▼               ▼
-PRO Opening   CON Opening
-│               │
-└───────┬───────┘
-        │
-        ▼
-┌───────────────┐
-│               │
-▼               ▼
-PRO Rebuttal  CON Rebuttal
-│               │
-└───────┬───────┘
-        │
-        ▼
-     Judge Agent
-        │
-        ▼
-Structured Verdict
-        │
-        ▼
-React Verdict UI
+backend/
+  agents/      running agents, and every prompt in one file
+  debate/      engine, formats, flow sheet, parsing, scoring
+  research/    Wikipedia search and passage ranking
+  tests/       full debates through ADK against a scripted Ollama
+frontend/src/
+  components/  screens
+  lib/         event reducer, replay, text marking, export
+```
+
+## Run it
+
+You need Python 3.11+, Node.js 20.19+ and [Ollama](https://ollama.com).
+
+```bash
+ollama pull gemma3:4b
+pip install -r requirements.txt
+python start.py
+```
+
+This builds the interface once and opens it at `http://127.0.0.1:8000`. Without Ollama you can still watch the built-in sample, which was written by hand from real sources.
+
+To use a hosted model, or a stronger one just for the judges, copy `.env.example` to `.env`. A thorough debate makes many model calls, so on a slower computer choose **Fast** judging or the **Quickfire** format.
+
+Run the tests with `python -m pytest` and, in `frontend`, `npm test`.

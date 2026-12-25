@@ -1,0 +1,186 @@
+"""Full debates through the real API, ADK and LiteLLM, against a scripted Ollama."""
+
+import asyncio
+import os
+import socket
+import tempfile
+import threading
+import time
+
+import httpx
+import pytest
+import uvicorn
+
+with socket.socket() as probe:
+    probe.bind(("127.0.0.1", 0))
+    PORT = probe.getsockname()[1]
+os.environ.update(
+    OLLAMA_HOST=f"http://127.0.0.1:{PORT}",
+    DEBATE_MODEL="ollama_chat/gemma3:4b",
+    JUDGE_MODEL="",
+    DEBATE_DB=os.path.join(tempfile.mkdtemp(), "test.db"),
+    FLOOR_QUESTION_SECONDS="0.2",
+    API_ONLY="1",
+)
+
+from backend import main  # noqa: E402
+from backend.debate.formats import FORMATS  # noqa: E402
+from backend.tests import fake_ollama  # noqa: E402
+
+EVIDENCE = [
+    {"id": "E1", "title": "Four-day week", "url": "https://example.org/1", "text": "One trial kept output level across 61 firms."},
+    {"id": "E2", "title": "Nursing", "url": "https://example.org/2", "text": "Nursing cover depends on hours worked."},
+]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def ollama():
+    server = uvicorn.Server(uvicorn.Config(fake_ollama.app, port=PORT, log_level="error"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.02)
+    yield
+    server.should_exit = True
+
+
+@pytest.fixture
+async def client(monkeypatch):
+    async def evidence(_queries):
+        return [dict(e) for e in EVIDENCE]
+
+    monkeypatch.setattr(main, "gather_evidence", evidence)
+    fake_ollama.seen.clear()
+    transport = httpx.ASGITransport(app=main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60) as c:
+        yield c
+
+
+async def run(client, on_wait=None, **options):
+    reply = await client.post("/api/debates", json={"topic": "Should we have a four-day week?", **options})
+    assert reply.status_code == 201, reply.text
+    debate = main.live[reply.json()["id"]]
+    events = []
+    async for _, event in debate.follow():
+        events.append(event)
+        if event["type"] == "await_human" and on_wait:
+            await asyncio.sleep(0.02)
+            answer = await client.post(f"/api/debates/{debate.id}/turns/{event['id']}", json={"text": on_wait(event)})
+            assert answer.status_code == 200, answer.text
+    await debate.task
+    return debate.id, events
+
+
+def of(events, kind):
+    return [e for e in events if e["type"] == kind]
+
+
+@pytest.mark.parametrize("format_id", list(FORMATS))
+async def test_every_format_reaches_a_verdict(client, format_id):
+    _, events = await run(client, format=format_id)
+    assert not of(events, "error"), of(events, "error")
+    assert len(of(events, "turn_end")) == FORMATS[format_id].turn_count
+    assert events[-1]["type"] == "done"
+    assert of(events, "verdict")[0]["winner"] == "con"
+    assert len(of(events, "ballot")) == 3
+
+
+async def test_speech_streams_and_the_full_window_is_requested(client):
+    _, events = await run(client, format="quickfire", rigor="fast")
+    assert len(of(events, "delta")) > 40
+    assert all(call["options"]["num_ctx"] == 8192 for call in fake_ollama.seen)
+    assert any(call.get("format") for call in fake_ollama.seen), "JSON calls should use a schema"
+    assert len(of(events, "ballot")) == 1
+
+
+async def test_invented_quotes_and_rulings_are_thrown_away(client):
+    _, events = await run(client, format="quickfire")
+    claims = [c for e in of(events, "check") for c in e["claims"]]
+    assert claims and not any(c["status"] == "contradicted" for c in claims)
+    analysis = of(events, "verdict")[0]["analysis"]
+    assert analysis["weakest_pro"] == ""
+    assert [f["name"] for f in analysis["fallacies"]] == ["Hasty generalisation"]
+
+
+async def test_unsourced_figure_and_flow_reach_the_screen(client):
+    _, events = await run(client, format="quickfire")
+    con_opening = of(events, "turn_end")[1]
+    assert con_opening["unsourced"][0]["figures"] == ["87"]
+    flow = {t["id"]: t["status"] for t in of(events, "verdict")[0]["flow"]}
+    assert flow == {"P1": "answered", "P2": "answered", "P3": "dropped",
+                    "C1": "answered", "C2": "answered", "C3": "dropped"}
+
+
+async def test_a_speech_that_changes_sides_is_redone(client):
+    fake_ollama.state["drift_once"] = True
+    _, events = await run(client, format="quickfire")
+    assert len(of(events, "turn_reset")) == 1
+    assert len(of(events, "turn_end")) == 4
+
+
+async def test_a_person_can_argue_one_side(client):
+    speech = "Hospitals cannot close for a day and small shops cannot afford the cover, so I oppose this."
+    _, events = await run(client, on_wait=lambda e: speech, format="quickfire", human="con")
+    mine = [e for e in of(events, "turn_end") if e["human"]]
+    assert len(mine) == 2 and all(e["side"] == "con" and e["text"] == speech for e in mine)
+
+
+async def test_the_audience_question_is_yours_or_the_moderators(client):
+    _, asked = await run(client, on_wait=lambda e: "What about farms?", format="oxford", rigor="fast")
+    _, skipped = await run(client, format="oxford", rigor="fast")
+    question = lambda ev: next(e for e in of(ev, "turn_end") if e["kind"] == "floor")
+    assert question(asked)["text"] == "What about farms?" and question(asked)["human"]
+    assert question(skipped)["text"].startswith("Who pays") and not question(skipped)["human"]
+
+
+async def test_debates_are_saved_replayed_voted_on_and_deleted(client):
+    debate_id, _ = await run(client, format="quickfire", rigor="fast")
+    saved = (await client.get(f"/api/debates/{debate_id}")).json()
+    assert saved["live"] is False and saved["events"][-1]["type"] == "done"
+    assert not any(e["type"] == "delta" for e in saved["events"])
+    votes = await client.post(f"/api/debates/{debate_id}/votes", json={"when": "after", "side": "con"})
+    assert votes.json() == {"after": "con"}
+    assert (await client.get("/api/debates")).json()[0]["votes"] == {"after": "con"}
+    assert (await client.delete(f"/api/debates/{debate_id}")).json() == {"deleted": True}
+    assert (await client.get(f"/api/debates/{debate_id}")).status_code == 404
+
+
+async def test_stopping_frees_the_slot(client):
+    reply = await client.post("/api/debates", json={"topic": "A motion to be stopped", "human": "pro"})
+    debate = main.live[reply.json()["id"]]
+    async for _, event in debate.follow():
+        if event["type"] == "await_human":
+            await client.delete(f"/api/debates/{debate.id}")
+    assert debate.status == "stopped" and debate.events[-1]["type"] == "error"
+
+
+async def test_bad_input_is_refused(client):
+    assert (await client.post("/api/debates", json={"topic": "   a   "})).status_code == 422
+    assert (await client.post("/api/debates", json={"topic": "A fair motion", "format": "nope"})).status_code == 422
+
+
+async def test_missing_model_server_is_explained(client, monkeypatch):
+    from backend.agents import runtime
+    from dataclasses import replace
+
+    monkeypatch.setattr(runtime, "settings", replace(runtime.settings, ollama_host="http://127.0.0.1:9"))
+    _, events = await run(client, format="quickfire")
+    error = of(events, "error")[0]
+    assert "not reachable" in error["message"] and "Ollama" in error["hint"]
+
+
+async def test_wikipedia_client_builds_numbered_passages(monkeypatch):
+    from backend.research import wikipedia
+
+    article = "Trials of a shorter working week kept output level in most firms. " * 9
+
+    def handler(request):
+        if request.url.params.get("list") == "search":
+            return httpx.Response(200, json={"query": {"search": [{"title": "Four-day week"}]}})
+        return httpx.Response(200, json={"query": {"pages": {"1": {"title": "Four-day week", "extract": article}}}})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(wikipedia.httpx, "AsyncClient", lambda **k: real(transport=httpx.MockTransport(handler), **k))
+    items = await wikipedia.gather_evidence(["shorter working week", ""])
+    assert items[0]["id"] == "E1" and items[0]["url"].endswith("/wiki/Four-day_week")
+
+
