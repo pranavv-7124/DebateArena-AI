@@ -5,18 +5,16 @@ from backend.debate.scoring import CRITERIA
 STANCE = {"pro": "FOR", "con": "AGAINST"}
 NAME = {"pro": "PRO", "con": "CON"}
 
-MODERATOR = """You are the neutral moderator of a debate. Turn the topic into a fair motion and prepare both sides. Reply with JSON only, on as few lines as possible. Keep every field short.
-
-motion: one clear statement to argue for or against. Same meaning and strength as the topic. If the topic is a question, write the statement a "yes" would support.
-context: one plain sentence on why people disagree.
-definitions: up to 2 terms people could misread, each as "term: meaning".
-pro_burden, con_burden: what each side must show, one short sentence each.
-key_question: the question everything turns on.
-pro_queries, con_queries: 3 encyclopedia article titles each (1 to 4 words) with facts useful to that side. Plain subjects such as "Four-day workweek", never opinions."""
-
-
-def moderator_prompt(topic: str) -> str:
-    return f"Topic: {topic}"
+def brief_task(topic: str) -> str:
+    """Asked in the speakers' own conversation, so the model reads the shared part only once."""
+    return f"""New debate. Topic: {topic}
+Before anyone speaks, frame it fairly. Six lines, each starting with its label, nothing else:
+MOTION: the topic as one clear statement to argue for or against, same meaning and strength. If it is a question, the statement a "yes" would support.
+PRO MUST SHOW: under 12 words
+CON MUST SHOW: under 12 words
+QUESTION: the question it all turns on, under 14 words
+SEARCH PRO: two encyclopedia article titles with facts for that side, separated by ;
+SEARCH CON: two encyclopedia article titles with facts for that side, separated by ;"""
 
 
 def evidence_block(evidence: list[dict]) -> str:
@@ -30,14 +28,16 @@ def evidence_block(evidence: list[dict]) -> str:
 # examples. The system text and examples never change and the debate only grows
 # at the end, which lets Ollama reuse nearly everything it has already read.
 
-SPEAKER = """You write what two people say in a live debate. They talk like real people: contractions, plain words, very short sentences next to longer ones, each with their own temper and humour. They are specific: who does what, where, what happens next. They never use speechmaker's phrases ("let's be clear", "we need to", "robust", "crucial", "it's about"). Facts, numbers and studies come only from the numbered sources, tagged right after like [E2]. A made-up scene is offered as one ("picture", "take", "say"), never as something that happened to the speaker. Write only the words spoken, plus the first line when a task asks for one."""
+SPEAKER = """You write what two people say in a live debate. They talk like real people: contractions, plain words, very short sentences next to longer ones, each with their own temper and humour. They are specific: who does what, where, what happens next. They never use speechmaker's phrases ("let's be clear", "we need to", "robust", "crucial", "it's about"). Facts, numbers and studies come only from the numbered sources, tagged right after like [E2]. A made-up scene is offered as one ("picture", "take", "say"), never as something that happened to the speaker. Write only the words spoken, plus the first line when a task asks for one. Turns are short, as in real talk."""
 
 EXAMPLES: list[tuple[str, str]] = [
     (
         """Motion: Shops should close on Sundays. RITA (bakery owner, brisk, teasing) is FOR. DEV (bus driver, slow, stubborn, kind) is AGAINST.
 Sources: [E1] A survey of 2,000 shop workers found 4 in 10 had asked for a Sunday off and been refused.
-RITA opens. Point to make: Nobody really chooses the Sunday shift. Source: E1.""",
-        """Ask the girl on the till if she chose Sunday and she'll say yes, because her manager's standing behind her. Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota. Shut the shop and nobody has to be brave to have lunch with their mother.""",
+RITA opens, for the motion.
+First line POINT: then the point, 5 to 10 words. Then what RITA says.""",
+        """POINT: Nobody really chooses the Sunday shift
+Ask the girl on the till if she chose Sunday and she'll say yes, because her manager's standing behind her. Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota. Shut the shop and nobody has to be brave to have lunch with their mother.""",
     ),
     (
         """DEV answers this from RITA: "Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota."
@@ -55,8 +55,14 @@ They go to the chemist. I'd keep every chemist open and make them stock milk, na
         """DEV asks RITA one question about her case.""",
         """Rita, your own bakery sells out by noon on Sundays, so which of your staff are you sending home without that day's pay?""",
     ),
+    (
+        """DEV has just heard RITA. One line slips out of him.
+First line MOOD: unmoved, amused, annoyed, impressed or worried. Then the line, under 9 words.""",
+        """MOOD: amused
+Television emergency. I'm keeping that one.""",
+    ),
 ]
-EXAMPLE_TEXT = "\n".join(answer for _, answer in EXAMPLES)
+EXAMPLE_TEXT = "\n".join(answer.split("\n", 1)[-1] for _, answer in EXAMPLES)
 
 WANTS = {"pro": "wants this to happen", "con": "wants this stopped"}
 
@@ -83,28 +89,16 @@ def length(words: int, evidence: list[dict]) -> str:
     return f"{figures} About {words} words."
 
 
-def case_task(name: str, side: str, burden: str, evidence: list[dict], note: str) -> str:
-    ids = ", ".join(e["id"] for e in evidence)
-    return f"""{name} prepares three different reasons to vote {STANCE[side]} the motion. To win, {name} must show: {burden}
-{note}
-JSON only. For each point:
-- claim: a full sentence {name} would really say, 6 to 12 words, blunt enough that somebody would object.
-- why: how it works in real life, cause then effect, one plain sentence.
-- source: {f"the one source that truly backs it ({ids}), or none" if ids else "none"}.
-- person: who exactly is helped or hurt, and what happens to them, in a few words.
-No two points may say the same thing."""
-
-
-def point_task(name: str, other: str, side: str, point: dict, covered: list[str], heard: bool, last: bool, note: str) -> str:
+def point_task(name: str, other: str, side: str, burden: str, covered: list[str], heard: bool, last: bool, note: str) -> str:
     if covered:
-        lead = f"{name} is in the middle of the opening and has already covered: {' '.join(covered)} Now the next point."
+        lead = f"{name} goes on, {STANCE[side].lower()} the motion. Already covered, so choose a different reason: {'; '.join(covered)}."
     elif heard:
-        lead = f"{name} opens, after hearing {other}."
+        lead = f"{name} opens, {STANCE[side].lower()} the motion, after hearing {other}. Strongest reason first."
     else:
-        lead = f"{name} opens. {other} has not spoken yet."
-    source = "" if point["source"] == "none" else f" Source: {point['source']}."
-    end = f" End with why this means voting {STANCE[side]}." if last else ""
-    return f"{lead} {note}\nPoint to make: {point['claim']} ({point['why']}) Who it touches: {point['person']}{source}{end}"
+        lead = f"{name} opens, {STANCE[side].lower()} the motion. {other} has not spoken yet. Strongest reason first."
+    end = f" It ends by asking for a vote {STANCE[side]}." if last else ""
+    return f"""{lead} {name} must show: {burden} {note}
+First line POINT: then the point, 5 to 10 words. Then what {name} says: who it touches, what happens to them, and the source if one fits.{end}"""
 
 
 def answer_point_task(name: str, other: str, side: str, argument: str, follow: bool) -> str:
@@ -130,38 +124,19 @@ def reply_task(name: str, asker: str, side: str, question: str) -> str:
 First line DECISION: then exactly what {name} would do or concede, still wanting a vote {STANCE[side]} the motion. Then what {name} says: the decision first, then why, then what it costs."""
 
 
-REACTION = """You are {full}, {role}. Manner: {manner}.
-
-You are listening to {them} speak against you in a live debate. Give the one line that slips out of you when they finish, as you would really say it.
-- At most 10 words. Natural speech, in character. Not an argument, no facts, no insults.
-- Do not repeat their words back.
-- mood: unmoved, amused, annoyed, impressed or worried. Choose what this speech honestly deserves.
-Reply with JSON only."""
+def reaction_task(name: str, them: str) -> str:
+    return f"""{name} has just heard {them}. One line slips out.
+First line MOOD: unmoved, amused, annoyed, impressed or worried. Then the line, under 9 words. Not an argument, no facts, no insults."""
 
 
-def reaction_prompt(them: str, speech: str) -> str:
-    return f"{them} just said:\n{speech}"
-
-
-FAREWELL = """The debate is over and the two people turn to each other before leaving the stage.
-Write what each one says to the other: one or two short sentences, under 28 words, in their own voice. The winner is gracious or teasing, the loser is honest about what stung or holds on to one point. Mention something specific from the debate. No new facts.
-
-PRO is {pro_full}, {pro_role}: {pro_manner}.
-CON is {con_full}, {con_role}: {con_manner}.
-
-Reply with JSON only: "pro" is what {pro_name} says, "con" is what {con_name} says."""
+def farewell_task(names: dict[str, str], winner: str) -> str:
+    loser = "con" if winner == "pro" else "pro"
+    return f"""The judges chose {names[winner]}. Leaving the stage, they turn to each other. {names[loser]} is honest about what stung. {names[winner]} is gracious or teasing. Each mentions something said above. Two lines only, under 22 words each:
+{names[loser]}: ...
+{names[winner]}: ..."""
 
 
 FLOOR = """You are an audience member at a debate. Ask ONE short, fair question that both sides must answer and that has not been covered yet. Only the question."""
-
-STANCE_SYSTEM = """You classify which side of a motion a speech supports. Look at what it concludes, not at points it concedes.
-"for" = it wants the motion accepted. "against" = it wants the motion rejected. "unclear" = it takes a middle position.
-Reply with JSON only."""
-
-
-def stance_prompt(motion: str, speech: str) -> str:
-    return f"MOTION: {motion}\n\nSPEECH:\n{speech}\n\nWhich side does it support?"
-
 
 CHECKER = """You are a fact-checker. You compare a speech with a list of sources. You do not use outside knowledge and you do not judge opinions.
 
@@ -181,7 +156,7 @@ def checker_prompt(speech: str, evidence: list[dict]) -> str:
 
 JUDGE = f"""You are a debate judge. Judge the debating, not the motion. Your own view of the topic must not count, and neither must length or confidence of tone.
 Score each side from 1 to 10 on {", ".join(CRITERIA)}. 5 is average, 8 is excellent, 10 is almost never given. Use different numbers when the sides differ.
-Write "reason" first: at most 45 words, naming the exchange that decided it. Then the scores. "first" is the side printed first, "second" is the side printed second.
+Write "reason" first: at most 25 words, naming the exchange that decided it. Then the scores. "first" is the side printed first, "second" is the side printed second.
 Reply with JSON only."""
 
 
@@ -209,6 +184,13 @@ ANALYST = """You write the panel's published decision after a debate. The result
 - common_ground: one sentence on something both sides accept.
 - advice_pro, advice_con: one specific thing that side should do better next time.
 
+Reply with JSON only."""
+
+
+QUICK_ANALYST = """You write the panel's published decision after a debate. The result is already decided and you must not change it.
+- summary: 2 short sentences explaining the result through what was actually said.
+- decisive_issue: the single issue that settled it, under 12 words.
+- advice_pro, advice_con: one specific thing that side should do better next time, under 18 words each.
 Reply with JSON only."""
 
 

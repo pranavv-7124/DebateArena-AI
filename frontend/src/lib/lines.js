@@ -25,8 +25,15 @@ export function chunks(text) {
   return out
 }
 
-const intro = (p, how) => `${how} it, ${p.full}${p.role && p.id !== "you" ? `, ${p.role[0].toLowerCase()}${p.role.slice(1)}` : ""}.`
-export const opening = (motion, people) => [`Good evening. Tonight's motion: ${motion.replace(/[.?!]$/, "")}.`, `${intro(people.pro, "Speaking for")} ${intro(people.con, "And against")}`]
+const job = (p) => (p.role && p.id !== "you" ? `, ${p.role[0].toLowerCase()}${p.role.slice(1)}` : "")
+/** Said while the model is still reading the topic, so it must not depend on it. */
+export const welcome = ({ pro, con }) => ["Good evening, and welcome.", `On my left, ${pro.full}${job(pro)}. On my right, ${con.full}${job(con)}.`]
+export const opening = (motion, { pro, con }) => [`Tonight's motion: ${motion.replace(/[.?!]$/, "")}.`, `${pro.name} speaks for it, ${con.name} against.`]
+const HAND = { constructive: "the floor is yours.", rebuttal: "your reply.", closing: "your last word." }
+/** The moderator hands over, which also covers the moment it takes to think. */
+export const handover = ({ kind, side }, people) => (HAND[kind] && people[side] ? `${people[side].name}, ${HAND[kind]}` : "")
+/** What people say while they are still working out an answer. */
+export const HESITATIONS = ["Let me think about that.", "Hmm. Give me a second.", "Right. How do I put this?", "Well, now."]
 const NUMBER = ["zero", "one", "two", "three"]
 export const announcement = ({ winner, votes }, people) => {
   const [most, least] = [Math.max(votes.pro, votes.con), Math.min(votes.pro, votes.con)]

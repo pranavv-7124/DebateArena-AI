@@ -9,6 +9,7 @@ import re
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from backend.agents import prompts
 from backend.agents.runtime import AgentError
@@ -18,14 +19,13 @@ from backend.debate.flow import OTHER, FlowSheet
 from backend.debate.formats import FORMATS, Phase, Turn
 from backend.debate.people import PEOPLE, card, guest
 from backend.debate.parsing import (
-    citations, clean_speech, find_quote, headline, sentences, similarity, tokens, unsourced_figures,
+    citations, clean_speech, find_quote, headline, sentences, split_points, tokens, unsourced_figures,
 )
-from backend.debate.repair import first_line, short_title, tidy
-from backend.schemas import (
-    Analysis, Ballot, Brief, Case, CasePoint, DebateRequest, FactCheck, Farewell, Reaction, StanceCheck,
-)
+from backend.debate.repair import LiveTidy, first_line, short_title, tidy
+from backend.schemas import Analysis, Ballot, Brief, DebateRequest, FactCheck, QuickAnalysis
 
 SPEECHES = {"constructive", "rebuttal", "closing"}
+MOODS = ("unmoved", "amused", "annoyed", "impressed", "worried")
 
 
 class Debate:
@@ -47,7 +47,6 @@ class Debate:
         self.brief: dict = {}
         self.evidence: list[dict] = []
         self.flow = FlowSheet()
-        self.cases: dict[str, list[dict]] = {}
         self.turns: list[dict] = []
         self.records = {side: {} for side in ("pro", "con")}
         self.verdict: dict | None = None
@@ -79,7 +78,7 @@ class Debate:
 
     def log(self) -> list[dict]:
         """The event list without the word-by-word stream, for saving."""
-        return [e for e in self.events if e["type"] not in ("delta", "status")]
+        return [e for e in self.events if e["type"] not in ("delta", "status", "say")]
 
     # ---- run ----------------------------------------------------------------
 
@@ -120,16 +119,15 @@ class Debate:
 
     async def _prepare(self) -> None:
         await self.emit("status", text="The moderator is framing the motion")
-        try:
-            brief = await self.runtime.structured(
-                "moderator", prompts.MODERATOR, prompts.moderator_prompt(self.request.topic), Brief, max_tokens=450
-            )
-        except AgentError as error:
-            if not error.unreadable:
-                raise
-            brief = self._plain_brief()
+        raw = ""
+        async for piece in self.runtime.stream(
+            "moderator", prompts.SPEAKER, prompts.brief_task(self.request.topic),
+            max_tokens=190, temperature=0.3, examples=prompts.EXAMPLES,
+        ):
+            raw += piece
+        brief = self._read_brief(raw)
         self.brief = brief.model_dump()
-        self.motion = brief.motion.strip().rstrip("?.") or self.request.topic
+        self.motion = brief.motion
         await self.emit(
             "brief",
             motion=self.motion,
@@ -145,12 +143,23 @@ class Debate:
                 self.evidence = []
         await self.emit("evidence", items=self.evidence, searched=self.request.research)
 
-    def _plain_brief(self) -> Brief:
-        """A usable brief when the moderator cannot produce one."""
-        topic = self.request.topic.rstrip("?.")
+    def _read_brief(self, raw: str) -> Brief:
+        """Reads the labelled lines. Anything missing gets a plain stand-in, so a debate always starts."""
+        topic = self.request.topic.rstrip("?. ")
+
+        def line(label: str, default: str = "") -> str:
+            match = re.search(rf"^\W*{label}\W*:\s*(.+)$", raw, flags=re.I | re.M)
+            value = re.sub(r"[*_\"“”]", "", match.group(1)).strip() if match else ""
+            return value if len(value) > 3 else default
+
+        def titles(label: str) -> list[str]:
+            return [t.strip(" .") for t in re.split(r"[;,|]", line(label)) if t.strip(" .")][:2]
+
         return Brief(
-            motion=topic, context="", pro_burden="Show that this is right.", con_burden="Show that this is wrong.",
-            key_question=f"{topic}?", pro_queries=[" ".join(tokens(topic)[:4])],
+            motion=line("MOTION", topic).rstrip("?. "), context="",
+            pro_burden=line("PRO MUST SHOW", "Why this is right."), con_burden=line("CON MUST SHOW", "Why this is wrong."),
+            key_question=line("QUESTION", f"{topic}?"),
+            pro_queries=titles("SEARCH PRO") or [" ".join(tokens(topic)[:4])], con_queries=titles("SEARCH CON"),
         )
 
     async def _run_phase(self, phase: Phase) -> None:
@@ -200,50 +209,29 @@ class Debate:
         )
         if turn.kind in ("constructive", "rebuttal"):
             await self._react(turn_id, OTHER[side], text)
-        if turn.kind in SPEECHES and self.request.rigor == "full" and self.evidence:
-            await self._check_facts(turn_id, side, text)
         return text
 
     def _count(self, side: str, key: str, amount: int) -> None:
         self.records[side][key] = self.records[side].get(key, 0) + amount
 
-    # What one person says is built from passages of about 60 words. Each passage
-    # does a single job, which even a small model can do well.
+    # What one person says is built from short passages, each doing a single job.
+    # Every sentence is released as soon as it is safe to say, so on a slow
+    # computer people hear the start of a speech while its end is being written.
 
     async def _speak(self, turn_id: str, turn: Turn, question: str) -> str:
-        checkable = self.request.rigor == "full" and turn.kind in ("constructive", "closing", "answer")
-        text = ""
-        for attempt in range(2):
-            text = await self._compose(turn_id, turn, question, retry=bool(attempt))
-            if not text:
-                if attempt:
-                    raise AgentError("The model returned an empty speech.", "Try again, or use a larger model.")
-                continue
-            if attempt or not checkable:
-                break
-            verdict = await self.runtime.structured(
-                "stance_check", prompts.STANCE_SYSTEM,
-                prompts.stance_prompt(self.motion, text), StanceCheck, max_tokens=60,
-            )
-            if verdict.stance == ("for" if turn.side == "pro" else "against") or (
-                verdict.stance == "unclear" and turn.kind == "answer"
-            ):
-                break
-            self.cases.pop(turn.side, None)
-            await self.emit("turn_reset", id=turn_id, reason="That drifted off its side, so it is being said again.")
-        return text
-
-    async def _compose(self, turn_id: str, turn: Turn, question: str, retry: bool) -> str:
         side, name, other = turn.side, self.names[turn.side], self.names[OTHER[turn.side]]
         jobs: list[tuple[str, str, str, int]] = []  # heading, label of the first line, task, words
+        text = ""
         if turn.kind == "constructive":
-            points = await self._case(turn)
             heard = any(t["side"] == OTHER[side] for t in self.turns)
-            for i, point in enumerate(points):
-                task = prompts.point_task(name, other, side, point, [p["claim"] for p in points[:i]],
-                                          heard, i == len(points) - 1, turn.brief)
-                jobs.append((point["claim"], "", task, turn.words // len(points)))
-        elif turn.kind == "rebuttal":
+            count = max(2, round(turn.words / 45))
+            covered: list[str] = []
+            for i in range(count):
+                task = prompts.point_task(name, other, side, self.brief[f"{side}_burden"], covered, heard, i == count - 1, turn.brief)
+                text = await self._passage(turn_id, turn, "", "POINT", task, turn.words // count, text)
+                covered = [p["title"] for p in split_points(text)]
+            return self._spoken(text)
+        if turn.kind == "rebuttal":
             targets = self.flow.targets(side)
             for i, thread in enumerate(targets):
                 said = " ".join(self.flow.words.get(thread["id"], thread["title"]).split())
@@ -251,106 +239,82 @@ class Debate:
                 jobs.append((f"{thread['id']}: ", "HOLE", task, turn.words // max(1, len(targets))))
         elif turn.kind == "question":
             last = next((t["text"] for t in reversed(self.turns) if t["side"] == OTHER[side]), "")
-            said = " ".join(sentences(last)[-4:])
-            jobs.append(("", "", prompts.question_task(
-                name, other, said, turn.brief, [t["text"] for t in self.turns if t["side"] == side and t["kind"] == "question"]), turn.words))
+            asked = [t["text"] for t in self.turns if t["side"] == side and t["kind"] == "question"]
+            task = prompts.question_task(name, other, " ".join(sentences(last)[-4:]), turn.brief, asked)
+            jobs.append(("", "", task, turn.words))
         elif turn.kind == "answer":
-            asker = "Someone in the audience" if self.turns[-1]["side"] == "floor" or any(
-                t["side"] == "floor" and t["text"] == question for t in self.turns) else other
+            audience = any(t["side"] == "floor" and t["text"] == question for t in self.turns)
+            asker = "Someone in the audience" if audience else other
             jobs.append(("", "DECISION", prompts.reply_task(name, asker, side, question), turn.words))
         if not jobs:  # a closing, or a rebuttal with nothing on the sheet to answer
             missed = [t["title"] for t in self.flow.unanswered(OTHER[side])]
             jobs.append(("", "", prompts.closing_task(name, other, side, self.brief["key_question"], missed), turn.words))
-
-        passages: list[str] = []
         for heading, label, task, words in jobs:
-            spoken = await self._passage(turn_id, turn, heading, label, task, max(words, 45), passages, retry)
-            if spoken:
-                passages.append(spoken)
-        return "\n\n".join(passages)
+            text = await self._passage(turn_id, turn, heading, label, task, words, text)
+        return self._spoken(text)
 
-    async def _passage(self, turn_id, turn: Turn, heading: str, label: str, task: str, words: int,
-                       before: list[str], retry: bool) -> str:
-        side = turn.side
-        asking = turn.kind == "question"
+    @staticmethod
+    def _spoken(text: str) -> str:
+        if not text.strip():
+            raise AgentError("The model returned an empty speech.", "Try again, or use a larger model.")
+        return text.strip()
+
+    async def _passage(self, turn_id: str, turn: Turn, heading: str, label: str, task: str, words: int, before: str) -> str:
+        """Generates one passage, saying it sentence by sentence. Returns the turn's text so far."""
+        side, asking = turn.side, turn.kind == "question"
         prompt = self._stage() + task + " " + prompts.length(words, self.evidence)
-        earlier = "\n".join([*(t["text"] for t in self.turns if t["side"] == side), *before])
-        best, spare = ("", ""), ""
-        for attempt in range(2):
-            if heading and not label and not attempt:
-                await self.emit("delta", id=turn_id, text=f"{chr(10) * 2 if before else ''}## {heading}\n")
-            raw, shown = "", 0
-            async for piece in self.runtime.stream(
-                f"{side}_{turn.kind}", prompts.SPEAKER, prompt, max_tokens=int(words * 2.1) + 45,
-                temperature=0.5 if retry or attempt else 0.75, examples=prompts.EXAMPLES,
-            ):
-                raw += piece
-                if attempt:
-                    continue
-                if label:  # the thinking line stays off the screen; the hole becomes the heading
-                    if "\n" not in raw.strip():
-                        continue
-                    thought, body = first_line(raw, label)
-                    if not shown and heading and thought:
-                        await self.emit("delta", id=turn_id, text=f"{chr(10) * 2 if before else ''}## {heading}{thought}\n")
-                else:
-                    body = raw
-                if len(body) > shown:
-                    await self.emit("delta", id=turn_id, text=body[shown:])
-                    shown = len(body)
-            thought, body = first_line(raw, label) if label else ("", raw)
-            body = tidy(
-                body or thought, names=self.names, side=side, facts=self._facts(), sources={e["id"]: e["text"] for e in self.evidence},
-                examples=prompts.EXAMPLE_TEXT, earlier=earlier,
-            )
-            if asking:
-                body = next((s for s in sentences(body) if s.endswith("?")), body)
-            if len(body.split()) > len(best[1].split()):
-                best = (thought, body)
-            spare = spare or raw
-            if len(body.split()) >= (6 if asking else 22):
-                break
-        thought, body = best
-        if not body:  # everything was cut: a repeated line is better than silence
-            thought, body = first_line(spare, label) if label else ("", spare)
-            body = tidy(body or thought, names=self.names, side=side, facts=self._facts(),
-                        sources={e["id"]: e["text"] for e in self.evidence}) or clean_speech(body, self.names[side])
-        if not body:
-            return ""
-        if label == "HOLE":
-            heading += short_title(thought) or headline(body)
-        return f"## {heading}\n{body}" if heading else body
+        how = dict(
+            names=self.names, side=side, facts=self._facts(),
+            sources={e["id"]: e["text"] for e in self.evidence},
+        )
+        earlier = "\n".join([*(t["text"] for t in self.turns if t["side"] == side), before])
+        state = {"text": before, "held": "", "started": False}
 
-    async def _case(self, turn: Turn) -> list[dict]:
-        """What someone jots down before standing up: three points, each tied to a source."""
-        side = turn.side
-        if side not in self.cases:
-            await self.emit("status", text=f"{self.names[side]} is preparing")
-            try:
-                case = await self.runtime.structured(
-                    f"{side}_case", prompts.SPEAKER,
-                    self._stage() + prompts.case_task(
-                        self.names[side], side, self.brief[f"{side}_burden"], self.evidence, turn.brief),
-                    Case, max_tokens=420, temperature=0.6, examples=prompts.EXAMPLES, speaker=True,
-                )
-            except AgentError as error:
-                if not error.unreadable:
-                    raise
-                case = Case(points=[
-                    CasePoint(claim=self.brief[f"{side}_burden"], why="Argue it from everyday life."),
-                    CasePoint(claim=self.brief["key_question"], why=f"Answer it {prompts.STANCE[side]} the motion."),
-                ])
-            known, points = {e["id"] for e in self.evidence}, []
-            for point in case.points:
-                item = point.model_dump()
-                item["source"] = item["source"].strip("[] ").upper()
-                if item["source"] not in known:
-                    item["source"] = "none"
-                item["claim"] = re.sub(r"\s*\[[^\]]*\]", "", item["claim"]).strip().rstrip(".")
-                if not any(similarity(item["claim"], p["claim"]) > 0.7 for p in points):
-                    points.append(item)
-            self.cases[side] = points
-        return self.cases[side]
+        async def say(pieces: list[str], thought: str, last: bool = False) -> None:
+            """Sends sentences out in breaths of a natural length."""
+            state["held"] = " ".join([state["held"], *pieces]).strip()
+            if not state["held"] or (len(state["held"]) < 45 and not last):
+                return
+            if state["started"]:
+                out = " " + state["held"]
+            else:
+                title = heading
+                if label in ("HOLE", "POINT"):
+                    title += short_title(thought) or headline(state["held"])
+                out = ("\n\n" if before else "") + (f"## {title}\n" if title else "") + state["held"]
+                state["started"] = True
+            state["held"] = ""
+            state["text"] += out
+            await self.emit("say", id=turn_id, side=side, text=out)
+
+        raw = thought = body = ""
+        for attempt in range(2):
+            live = LiveTidy(**how, examples=prompts.EXAMPLE_TEXT, earlier=earlier)
+            raw = ""
+            stream = self.runtime.stream(
+                f"{side}_{turn.kind}", prompts.SPEAKER, prompt, max_tokens=int(words * 1.6) + 30,
+                temperature=0.75 if not attempt else 0.5, examples=prompts.EXAMPLES,
+            )
+            async with aclosing(stream):
+                async for piece in stream:
+                    raw += piece
+                    if label and "\n" not in raw.strip():
+                        continue
+                    thought, body = first_line(raw, label) if label else ("", raw)
+                    if not asking:
+                        await say(live.feed(body), thought)
+                        if live.words >= words * 1.25:
+                            break  # long enough: stop the model instead of waiting for it
+            thought, body = first_line(raw, label) if label else ("", raw)
+            rest = live.feed(body or thought, finished=True)
+            if asking:
+                rest = [next((q for q in rest if q.endswith("?")), " ".join(rest))]
+            await say(rest, thought, last=True)
+            if state["started"]:
+                return state["text"]
+        # Everything was cut twice over: an imperfect line is better than silence.
+        await say([tidy(body or thought, **how) or clean_speech(body, self.names[side])], thought, last=True)
+        return state["text"]
 
     def _stage(self) -> str:
         return prompts.stage(self.motion, self.people, self.brief, self.evidence, self.transcript())
@@ -388,20 +352,28 @@ class Debate:
 
     async def _react(self, turn_id: str, side: str, speech: str) -> None:
         """The line that slips out of the listener. Judges never see it."""
-        me = self.people[side]
         if self.request.human == side:
             return
+        me, them = self.names[side], self.names[OTHER[side]]
         try:
-            reaction = await self.runtime.structured(
-                "reaction", prompts.REACTION.format(**me, them=self.names[OTHER[side]]),
-                prompts.reaction_prompt(self.names[OTHER[side]], speech), Reaction,
-                max_tokens=90, temperature=0.8,
-            )
-        except AgentError:
+            raw = await self._line(f"{side}_reaction", self._stage() + prompts.reaction_task(me, them), 32)
+        except AgentError as error:
+            if not error.unreadable:
+                raise
             return
-        line = clean_speech(reaction.line, me["name"]).strip('"“” ')
-        if line and len(line.split()) <= 16:
-            await self.emit("reaction", id=turn_id, side=side, mood=reaction.mood, line=line)
+        mood, line = first_line(raw, "MOOD")
+        mood = next((m for m in MOODS if m in mood.lower()), "unmoved")
+        line = re.sub(r"[*“”\"]", "", clean_speech(line.split("\n")[0], me)).strip()
+        if 1 < len(line.split()) <= 14 and line not in prompts.EXAMPLE_TEXT:
+            await self.emit("reaction", id=turn_id, side=side, mood=mood, line=line)
+
+    async def _line(self, name: str, prompt: str, max_tokens: int) -> str:
+        raw = ""
+        async for piece in self.runtime.stream(
+            name, prompts.SPEAKER, prompt, max_tokens=max_tokens, temperature=0.8, examples=prompts.EXAMPLES
+        ):
+            raw += piece
+        return raw.strip()
 
     # ---- people -------------------------------------------------------------
 
@@ -527,6 +499,12 @@ class Debate:
             self.records[side]["dropped"] = len(self.flow.dropped_by(side))
         await self.emit("judging", flow=self.flow.snapshot())
 
+        # Checked here rather than after each speech, so nobody waits in silence for it.
+        if self.request.rigor == "full" and self.evidence:
+            for turn in self.turns:
+                if turn["kind"] in SPEECHES:
+                    await self._check_facts(turn["id"], turn["side"], turn["text"])
+
         panel = scoring.JUDGES if self.request.rigor == "full" else {"solo": scoring.SOLO}
         notes = self._notes()
         # One order at a time: the three judges then share a single reading of the debate.
@@ -551,16 +529,17 @@ class Debate:
         for ballot in ballots:
             ballot["reason"] = self._named(ballot["reason"])
             await self.emit("ballot", **ballot)
-        await self.emit("status", text="Writing the decision")
-        analysis = await self._analyse(decision)
-        self.verdict = {**decision, "analysis": analysis}
+        # The result goes out at once. The written reasons follow while people take it in.
+        self.verdict = {**decision, "analysis": None}
         await self.emit("verdict", **self.verdict, records=self.records, flow=self.flow.snapshot())
         await self._part(decision["winner"])
+        self.verdict["analysis"] = await self._analyse(decision)
+        await self.emit("analysis", **self.verdict["analysis"])
 
     async def _read(self, judge: dict, order: tuple[str, str], notes: str) -> dict:
         ballot = await self.runtime.structured(
             judge["name"], prompts.JUDGE,
-            prompts.judge_prompt(self.motion, order, self.transcript(order), notes, judge), Ballot, max_tokens=320,
+            prompts.judge_prompt(self.motion, order, self.transcript(order), notes, judge), Ballot, max_tokens=220,
         )
         reason = ballot.reason
         for word, side in (("first", order[0]), ("second", order[1])):
@@ -569,18 +548,17 @@ class Debate:
 
     async def _part(self, winner: str) -> None:
         """What they say to each other on the way out."""
-        fill = {f"{s}_{k}": self.people[s].get(k, "") for s in ("pro", "con") for k in ("full", "name", "role", "manner")}
         try:
-            words = await self.runtime.structured(
-                "farewell", prompts.FAREWELL.format(**fill),
-                f"MOTION: {self.motion}\n{self.names[winner]} WON.\n\n{self.transcript()}", Farewell,
-                max_tokens=220, temperature=0.8,
-            )
-        except AgentError:
+            raw = await self._line("farewell", self._stage() + prompts.farewell_task(self.names, winner), 90)
+        except AgentError as error:
+            if not error.unreadable:
+                raise
             return
-        lines = {s: clean_speech(getattr(words, s), self.names[s]).strip('"“” ') for s in ("pro", "con")}
-        if self.request.human:
-            lines[self.request.human] = ""
+        lines = {}
+        for side, name in self.names.items():
+            match = re.search(rf"^\W*{re.escape(name)}\W*:\s*(.+)$", raw, flags=re.I | re.M)
+            said = clean_speech(match.group(1), name) if match else ""
+            lines[side] = "" if self.request.human == side else re.sub(r"[*“”\"]", "", said).strip()
         if any(lines.values()):
             await self.emit("farewell", **lines)
 
@@ -591,15 +569,18 @@ class Debate:
             f"{winner} wins. Judges: PRO {votes['pro']}, CON {votes['con']}. "
             f"Average score: PRO {score['pro']}, CON {score['con']}."
         )
+        full = self.request.rigor == "full"
         try:
-            analysis = (
-                await self.runtime.structured(
-                    "analyst", prompts.ANALYST,
-                    prompts.analyst_prompt(self.motion, self.transcript(), result, self.names), Analysis, max_tokens=1200,
-                )
-            ).model_dump()
+            written = await self.runtime.structured(
+                "analyst", prompts.ANALYST if full else prompts.QUICK_ANALYST,
+                prompts.analyst_prompt(self.motion, self.transcript(), result, self.names),
+                Analysis if full else QuickAnalysis, max_tokens=900 if full else 260,
+            )
+            analysis = Analysis(**written.model_dump()).model_dump()
         except AgentError:
             analysis = Analysis(summary=result, decisive_issue="").model_dump()
+        for side in ("pro", "con"):
+            analysis[f"strongest_{side}"] = analysis[f"strongest_{side}"] or self._best_line(side)
         for key in ("summary", "decisive_issue", "common_ground", "advice_pro", "advice_con"):
             analysis[key] = self._named(analysis[key])
         # Keep only quotes that were really spoken, by the side they are pinned on.
@@ -612,6 +593,11 @@ class Debate:
                 kept.append({**fallacy, "quote": quote})
         analysis["fallacies"] = kept
         return analysis
+
+    def _best_line(self, side: str) -> str:
+        """The clearest sourced sentence someone said, for when nobody picked one."""
+        said = [q for t in self.turns if t["side"] == side for q in sentences(t["text"]) if 9 <= len(q.split()) <= 34]
+        return max(said, key=lambda q: (bool(citations(q)), len(set(tokens(q)))), default="")
 
     # ---- saving -------------------------------------------------------------
 

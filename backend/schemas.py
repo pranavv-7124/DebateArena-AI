@@ -21,21 +21,6 @@ class Brief(BaseModel):
     con_queries: list[str] = Field(default_factory=list)
 
 
-class CasePoint(BaseModel):
-    claim: str
-    why: str
-    source: str = "none"
-    person: str = ""
-
-
-class Case(BaseModel):
-    points: list[CasePoint] = Field(min_length=2, max_length=3)
-
-
-class StanceCheck(BaseModel):
-    stance: Literal["for", "against", "unclear"]
-
-
 class ClaimCheck(BaseModel):
     quote: str
     status: Literal["supported", "contradicted", "not_covered"]
@@ -66,6 +51,13 @@ class Ballot(BaseModel):
     second: Scores
 
 
+class QuickAnalysis(BaseModel):
+    summary: str
+    decisive_issue: str
+    advice_pro: str = ""
+    advice_con: str = ""
+
+
 class Fallacy(BaseModel):
     side: Side
     name: str
@@ -84,16 +76,6 @@ class Analysis(BaseModel):
     common_ground: str = ""
     advice_pro: str = ""
     advice_con: str = ""
-
-
-class Reaction(BaseModel):
-    mood: Literal["unmoved", "amused", "annoyed", "impressed", "worried"]
-    line: str
-
-
-class Farewell(BaseModel):
-    pro: str = ""
-    con: str = ""
 
 
 # ---- API input --------------------------------------------------------------
@@ -127,6 +109,10 @@ class DebateRequest(BaseModel):
 
 class TurnRequest(BaseModel):
     text: str = Field(default="", max_length=6000)
+
+
+class WarmRequest(BaseModel):
+    model: str = Field(default="", max_length=80)
 
 
 class VoiceRequest(BaseModel):

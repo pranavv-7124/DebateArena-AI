@@ -82,8 +82,18 @@ export default function Home({ onEnter }) {
   const hush = useRef(false)
   useEffect(() => () => { hush.current = true }, [])
 
-  const check = () => api.health().then((h) => { setHealth(h); setVoiceModel(Boolean(h.voice)) }).catch(() => setHealth({ ready: false, offline: true }))
-  useEffect(() => { check() }, [])
+  const check = () => api.health().then((h) => {
+    setHealth(h)
+    setVoiceModel(Boolean(h.voice))
+    // Without a graphics card, start on the quick settings unless someone chose otherwise.
+    if (h.slow && !remember("options")) setOptions((o) => ({ ...o, rigor: "fast", format: "quickfire" }))
+    return h
+  }).catch(() => setHealth({ ready: false, offline: true }))
+  // Load the model while the motion is still being chosen, so the debate starts sooner.
+  useEffect(() => {
+    const model = remember("options")?.model ?? ""
+    check().then((h) => h?.ready && api.warm(h.models?.some((m) => m.id === model) ? model : "").catch(() => {}))
+  }, [])
   useEffect(() => {
     if (topic) return
     const timer = setInterval(() => setPick((p) => (p + 1) % MOTIONS.length), 5200)
@@ -246,7 +256,7 @@ export default function Home({ onEnter }) {
           )}
           {health?.ready && slow && options.rigor === "full" && (
             <p className="notice">
-              {running.name} is running without a graphics card, so a thorough debate takes a while.{" "}
+              {running.name} is running on your processor, not a graphics card, so a thorough debate has long pauses.{" "}
               <button type="button" className="link" onClick={() => set({ rigor: "fast", format: "quickfire" })}>Use Quickfire with fast judging</button>
             </p>
           )}

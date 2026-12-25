@@ -16,6 +16,7 @@ const post = (path, body) => call(path, { method: "POST", body: JSON.stringify(b
 export const api = {
   health: () => call("/health"),
   start: (options) => post("/debates", options),
+  warm: (model) => post("/warm", { model }),
   list: () => call("/debates"),
   read: (id) => call(`/debates/${id}`),
   remove: (id) => call(`/debates/${id}`, { method: "DELETE" }),

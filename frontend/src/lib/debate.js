@@ -53,6 +53,8 @@ export function step(state, event) {
       return { ...state, ballots: [...state.ballots, data] }
     case "verdict":
       return { ...state, verdict: data, flow: data.flow, status: "" }
+    case "analysis":
+      return { ...state, verdict: { ...state.verdict, analysis: data }, status: "" }
     case "done":
       return { ...state, done: true, status: "" }
     case "error":

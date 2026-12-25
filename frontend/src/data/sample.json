@@ -192,25 +192,6 @@
   "line": "Oh, he's rehearsed that one."
  },
  {
-  "type": "check",
-  "id": "t1",
-  "claims": [
-   {
-    "quote": "By 2030 the world will be short of 44 million teachers [E1].",
-    "status": "supported",
-    "note": "UNESCO's projection is the same figure.",
-    "evidence_id": "E1"
-   },
-   {
-    "quote": "Across 50 controlled evaluations it already beats ordinary teaching by a wide margin [E2].",
-    "status": "supported",
-    "note": "The review reports a median gain of 0.66 standard deviations.",
-    "evidence_id": "E2"
-   }
-  ],
-  "floor": 67
- },
- {
   "type": "turn_start",
   "id": "t2",
   "phase": "opening",
@@ -302,7 +283,7 @@
     "status": "open"
    }
   ],
-  "floor": 56
+  "floor": 50
  },
  {
   "type": "reaction",
@@ -310,25 +291,6 @@
   "side": "pro",
   "mood": "impressed",
   "line": "Okay. That corridor thing was good."
- },
- {
-  "type": "check",
-  "id": "t2",
-  "claims": [
-   {
-    "quote": "They lost about 35% of a school year, and the poorest lost most [E5].",
-    "status": "supported",
-    "note": "Matches the pooled estimate and its finding on poorer children.",
-    "evidence_id": "E5"
-   },
-   {
-    "quote": "In one analysis, 47% of references written by a chatbot were invented [E6].",
-    "status": "supported",
-    "note": "Same figure, from a study of one older model.",
-    "evidence_id": "E6"
-   }
-  ],
-  "floor": 50
  },
  {
   "type": "phase",
@@ -445,19 +407,6 @@
   "line": "In every study? Every single one?"
  },
  {
-  "type": "check",
-  "id": "t3",
-  "claims": [
-   {
-    "quote": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
-    "status": "contradicted",
-    "note": "The overview found no significant difference. It did not find that software wins.",
-    "evidence_id": "E3"
-   }
-  ],
-  "floor": 63
- },
- {
   "type": "turn_start",
   "id": "t4",
   "phase": "rebuttal",
@@ -570,7 +519,7 @@
     "status": "answered"
    }
   ],
-  "floor": 48
+  "floor": 54
  },
  {
   "type": "reaction",
@@ -578,19 +527,6 @@
   "side": "pro",
   "mood": "worried",
   "line": "Right. The lunch girl. I heard you."
- },
- {
-  "type": "check",
-  "id": "t4",
-  "claims": [
-   {
-    "quote": "They do not show a school running without its staff, and the same source says gains shrink on standardised tests.",
-    "status": "supported",
-    "note": "The review does report smaller gains on standardised tests.",
-    "evidence_id": "E2"
-   }
-  ],
-  "floor": 45
  },
  {
   "type": "phase",
@@ -708,7 +644,7 @@
     "status": "answered"
    }
   ],
-  "floor": 45
+  "floor": 54
  },
  {
   "type": "turn_start",
@@ -810,7 +746,7 @@
     "status": "answered"
    }
   ],
-  "floor": 45
+  "floor": 54
  },
  {
   "type": "turn_start",
@@ -912,7 +848,7 @@
     "status": "answered"
    }
   ],
-  "floor": 45
+  "floor": 54
  },
  {
   "type": "phase",
@@ -1035,13 +971,7 @@
     "status": "answered"
    }
   ],
-  "floor": 45
- },
- {
-  "type": "check",
-  "id": "t8",
-  "claims": [],
-  "floor": 45
+  "floor": 54
  },
  {
   "type": "turn_start",
@@ -1156,20 +1086,7 @@
     "status": "answered"
    }
   ],
-  "floor": 48
- },
- {
-  "type": "check",
-  "id": "t9",
-  "claims": [
-   {
-    "quote": "Software already matches expert tutors one to one [E3].",
-    "status": "supported",
-    "note": "This is what the overview found.",
-    "evidence_id": "E3"
-   }
-  ],
-  "floor": 51
+  "floor": 57
  },
  {
   "type": "judging",
@@ -1251,6 +1168,89 @@
     "status": "answered"
    }
   ]
+ },
+ {
+  "type": "check",
+  "id": "t1",
+  "claims": [
+   {
+    "quote": "By 2030 the world will be short of 44 million teachers [E1].",
+    "status": "supported",
+    "note": "UNESCO's projection is the same figure.",
+    "evidence_id": "E1"
+   },
+   {
+    "quote": "Across 50 controlled evaluations it already beats ordinary teaching by a wide margin [E2].",
+    "status": "supported",
+    "note": "The review reports a median gain of 0.66 standard deviations.",
+    "evidence_id": "E2"
+   }
+  ],
+  "floor": 63
+ },
+ {
+  "type": "check",
+  "id": "t2",
+  "claims": [
+   {
+    "quote": "They lost about 35% of a school year, and the poorest lost most [E5].",
+    "status": "supported",
+    "note": "Matches the pooled estimate and its finding on poorer children.",
+    "evidence_id": "E5"
+   },
+   {
+    "quote": "In one analysis, 47% of references written by a chatbot were invented [E6].",
+    "status": "supported",
+    "note": "Same figure, from a study of one older model.",
+    "evidence_id": "E6"
+   }
+  ],
+  "floor": 57
+ },
+ {
+  "type": "check",
+  "id": "t3",
+  "claims": [
+   {
+    "quote": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
+    "status": "contradicted",
+    "note": "The overview found no significant difference. It did not find that software wins.",
+    "evidence_id": "E3"
+   }
+  ],
+  "floor": 51
+ },
+ {
+  "type": "check",
+  "id": "t4",
+  "claims": [
+   {
+    "quote": "They do not show a school running without its staff, and the same source says gains shrink on standardised tests.",
+    "status": "supported",
+    "note": "The review does report smaller gains on standardised tests.",
+    "evidence_id": "E2"
+   }
+  ],
+  "floor": 48
+ },
+ {
+  "type": "check",
+  "id": "t8",
+  "claims": [],
+  "floor": 48
+ },
+ {
+  "type": "check",
+  "id": "t9",
+  "claims": [
+   {
+    "quote": "Software already matches expert tutors one to one [E3].",
+    "status": "supported",
+    "note": "This is what the overview found.",
+    "evidence_id": "E3"
+   }
+  ],
+  "floor": 51
  },
  {
   "type": "ballot",
@@ -1369,49 +1369,25 @@
     "clarity": 7.8
    }
   },
-  "analysis": {
-   "summary": "Meera won by holding Arjun to the exact wording of the motion. Arjun showed that tutoring software teaches well and that the shortage is real, but conceded during the audience question that adults must stay. Two judges found that this gave away the word replace, while the evidence judge preferred Arjun's use of research.",
-   "decisive_issue": "Whether a school can work with no teachers in it",
-   "strongest_pro": "For a child in a class with nobody at the front, a patient tutor that never runs out is the only offer on the table.",
-   "strongest_con": "Once you need adults who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
-   "weakest_pro": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
-   "weakest_con": "That is what happens when the adult leaves the room.",
-   "fallacies": [
-    {
-     "side": "con",
-     "name": "False cause",
-     "quote": "That is what happens when the adult leaves the room.",
-     "why": "The learning loss also came from illness, stress and sudden closure, so the missing adult cannot carry all of it."
-    },
-    {
-     "side": "pro",
-     "name": "Hasty generalisation",
-     "quote": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
-     "why": "One overview is stretched to cover every study, and it does not say that."
-    }
-   ],
-   "common_ground": "Both sides accept that tutoring software teaches some skills well.",
-   "advice_pro": "Answer the welfare point in your first rebuttal, before the audience has to raise it.",
-   "advice_con": "Separate the effect of missing teachers from the effect of a pandemic before relying on that figure."
-  },
+  "analysis": null,
   "records": {
    "pro": {
     "cited": 6,
     "fake_citations": 0,
     "unsourced_figures": 0,
     "answered": 2,
+    "dropped": 1,
     "supported": 3,
-    "contradicted": 1,
-    "dropped": 1
+    "contradicted": 1
    },
    "con": {
     "cited": 4,
     "fake_citations": 0,
     "unsourced_figures": 0,
     "answered": 2,
+    "dropped": 1,
     "supported": 3,
-    "contradicted": 0,
-    "dropped": 1
+    "contradicted": 0
    }
   },
   "flow": [
@@ -1497,6 +1473,32 @@
   "type": "farewell",
   "pro": "The girl who stopped eating lunch. I had no answer for that, and I'm going to be thinking about it all week.",
   "con": "Good. Now send me that software, Arjun. My maths teachers would love it, and they'll still be there to use it."
+ },
+ {
+  "type": "analysis",
+  "summary": "Meera won by holding Arjun to the exact wording of the motion. Arjun showed that tutoring software teaches well and that the shortage is real, but conceded during the audience question that adults must stay. Two judges found that this gave away the word replace, while the evidence judge preferred Arjun's use of research.",
+  "decisive_issue": "Whether a school can work with no teachers in it",
+  "strongest_pro": "For a child in a class with nobody at the front, a patient tutor that never runs out is the only offer on the table.",
+  "strongest_con": "Once you need adults who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
+  "weakest_pro": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
+  "weakest_con": "That is what happens when the adult leaves the room.",
+  "fallacies": [
+   {
+    "side": "con",
+    "name": "False cause",
+    "quote": "That is what happens when the adult leaves the room.",
+    "why": "The learning loss also came from illness, stress and sudden closure, so the missing adult cannot carry all of it."
+   },
+   {
+    "side": "pro",
+    "name": "Hasty generalisation",
+    "quote": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
+    "why": "One overview is stretched to cover every study, and it does not say that."
+   }
+  ],
+  "common_ground": "Both sides accept that tutoring software teaches some skills well.",
+  "advice_pro": "Answer the welfare point in your first rebuttal, before the audience has to raise it.",
+  "advice_con": "Separate the effect of missing teachers from the effect of a pandemic before relying on that figure."
  },
  {
   "type": "done"

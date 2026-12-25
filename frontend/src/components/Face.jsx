@@ -109,6 +109,7 @@ const POSES = {
   impressed: { brows: [[-7, -3], [-7, 3]], mouth: "M87 124 Q100 131 113 124" },
   worried: { brows: [[-3, -13], [-3, 13]], mouth: "M85 129 Q100 120 115 129" },
   happy: { brows: [[-4, -4], [-4, 4]], mouth: "M80 121 Q100 141 120 121" },
+  thinking: { brows: [[-5, 4], [-2, 4]], mouth: "M88 126 Q100 124 112 127", up: true },
   sad: { brows: [[-1, -14], [-1, 14]], mouth: "M85 129 Q100 121 115 129", down: true },
 }
 
@@ -125,7 +126,7 @@ export default function Face({ who, mood = "unmoved", talking = false, flip = fa
   const pose = POSES[mood] ?? POSES.unmoved
   const brow = look.brow ?? look.hair
   return (
-    <svg className={`face ${talking ? "talking" : ""} ${flip ? "flip" : ""} ${pose.down ? "down" : ""} ${className}`} viewBox="0 0 200 224" aria-hidden="true">
+    <svg className={`face ${talking ? "talking" : ""} ${flip ? "flip" : ""} ${pose.down ? "down" : ""} ${pose.up ? "ponder" : ""} ${className}`} viewBox="0 0 200 224" aria-hidden="true">
       <clipPath id={id}><path d={HEAD} /></clipPath>
       <g className="face-head" fill={look.hair}>{look.back}</g>
       <g className="face-body">{look.clothes && <path d="M82 130 H118 V170 C118 182 82 182 82 170 Z" fill={look.shade} />}{look.clothes}</g>

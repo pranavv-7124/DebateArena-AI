@@ -5,6 +5,7 @@
 
 import hashlib
 import io
+import os
 import re
 import sys
 import threading
@@ -76,9 +77,15 @@ def pace(text: str) -> float:
 def _load():
     global _engine
     if _engine is None:
+        import onnxruntime
         from kokoro_onnx import Kokoro
 
-        _engine = Kokoro(str(FOLDER / MODEL), str(FOLDER / VOICES))
+        # The language model is usually writing the next line at the same time, so leave it most cores.
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = max(2, (os.cpu_count() or 4) // 3)
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        session = onnxruntime.InferenceSession(str(FOLDER / MODEL), options, providers=["CPUExecutionProvider"])
+        _engine = Kokoro.from_session(session, str(FOLDER / VOICES))
     return _engine
 
 

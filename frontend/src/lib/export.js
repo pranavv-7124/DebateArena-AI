@@ -17,7 +17,7 @@ export function saveTranscript({ setup, brief, evidence, turns, ballots, verdict
   }
   if (verdict) {
     lines.push(`## Verdict: ${label[verdict.winner]} wins ${verdict.votes[verdict.winner]} to ${Math.min(...Object.values(verdict.votes))}`, "",
-      `Score: ${label.pro} ${verdict.score.pro}, ${label.con} ${verdict.score.con}`, "", verdict.analysis.summary, "")
+      `Score: ${label.pro} ${verdict.score.pro}, ${label.con} ${verdict.score.con}`, "", verdict.analysis?.summary ?? "", "")
     for (const b of ballots) lines.push(`- ${b.name}: ${label[b.winner]} (${b.pro_total} to ${b.con_total}). ${b.reason}`)
     lines.push("")
     for (const side of ["pro", "con"]) if (farewell?.[side]) lines.push(`${label[side]}: "${farewell[side]}"`, "")

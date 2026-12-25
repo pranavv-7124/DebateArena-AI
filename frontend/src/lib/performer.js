@@ -1,15 +1,17 @@
 // Turns a stream of events into a performance. Events wait in a queue while
 // someone is talking, so the next speech is often written before it is needed.
-import { announcement, chunks, opening } from "./lines.js"
+import { HESITATIONS, announcement, chunks, handover, opening, welcome } from "./lines.js"
 import { flap, prepare, say, shut } from "./voice.js"
 
-const PAUSE = { brief: 500, evidence: 900, phase: 700, turn_start: 450, turn_end: 250, reaction: 250, check: 500, judging: 700, ballot: 600, verdict: 500 }
+const PAUSE = { brief: 500, evidence: 900, phase: 700, turn_start: 450, turn_end: 150, say: 0, reaction: 250, check: 500, judging: 700, ballot: 600, verdict: 500 }
 const STOPS = ["turn_end", "ballot", "evidence", "verdict"]
 
 export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
   const queue = []
   let paused = false, speed = 1, skip = null, closed = false, wake = () => {}, reveal = () => {}
   let people = null, motion = ""
+  let open = null, hesitated = 0 // whose turn is waiting for words
+  const performed = new Set() // turns whose words were already spoken as they arrived
   const revealed = new Promise((resolve) => { reveal = resolve })
   const silent = () => !voiced()
 
@@ -35,10 +37,11 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
 
   async function speech(event) {
     const person = event.side === "floor" ? "audience" : people?.[event.side].id
+    const streamed = event.type === "say"
     const parts = chunks(event.text)
     const aloud = person && person !== "you" && (event.side !== "floor" || !event.human || !live)
     const show = (text) => text && dispatch({ type: "delta", id: event.id, text })
-    dispatch({ type: "clear", id: event.id })
+    if (!streamed) dispatch({ type: "clear", id: event.id })
     if (live && event.human) return
     for (let i = 0; i < parts.length; i++) {
       const { raw, say: words } = parts[i]
@@ -70,7 +73,7 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
 
   /** Has the next person's first words ready before this one finishes. */
   function lookAhead() {
-    const next = queue.find((e) => (e.type === "turn_end" && !e.human) || e.type === "reaction")
+    const next = queue.find((e) => e.type === "say" || (!live && e.type === "turn_end" && !e.human) || e.type === "reaction")
     if (!next || !people) return
     const words = next.type === "reaction" ? next.line : chunks(next.text).find((p) => p.say)?.say
     const person = next.side === "floor" ? "audience" : people[next.side].id
@@ -78,7 +81,8 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
   }
 
   async function play(event) {
-    const instant = live && silent()
+    // Written answers from people and the audience question arrive whole; everything else is performed.
+    const instant = live && silent() && event.type !== "say"
     if (event.type === "setup") people = event.people
     if (event.type === "brief") motion = event.motion
     if (!live && ["await_human", "turn_reset", "delta"].includes(event.type)) return
@@ -88,7 +92,8 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
       if (event.type === "turn_end") shut()
     } else {
       await rest(PAUSE[event.type] ?? 0)
-      if (event.type === "turn_end") await speech(event)
+      if (event.type === "say" || (event.type === "turn_end" && !performed.has(event.id))) await speech(event)
+      if (event.type === "say") { performed.add(event.id); open = null; return }
     }
     if (closed) return
     if (!skip) ring(event)
@@ -100,8 +105,12 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
       await revealed
       if (!instant && people) { await rest(1500); await line("moderator", null, announcement(event, people)) }
     }
+    if (event.type === "turn_start") open = event.human || !live ? null : event
+    if (event.type === "turn_end") open = null
     if (instant || !people) return
+    if (event.type === "setup") for (const words of welcome(people)) await line("moderator", null, words)
     if (event.type === "brief") for (const words of opening(motion, people)) await line("moderator", null, words)
+    if (event.type === "turn_start" && !event.human) await line("moderator", null, handover(event, people))
     if (event.type === "reaction") await line(people[event.side].id, event.side, event.line)
     if (event.type === "farewell") for (const side of ["pro", "con"]) if (people[side].id !== "you") await line(people[side].id, side, event[side])
   }
@@ -110,7 +119,24 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
   async function run() {
     while (!closed) {
       const event = queue.shift()
-      if (!event) { await new Promise((resolve) => { wake = resolve }); continue }
+      if (!event) {
+        const thinking = open && !silent() && !skip
+        const words = HESITATIONS[hesitated % HESITATIONS.length]
+        if (thinking) prepare(people[open.side].id, words)
+        let timer
+        const waited = await new Promise((resolve) => {
+          wake = () => resolve(false)
+          if (thinking) timer = setTimeout(() => resolve(true), 1800)
+        })
+        clearTimeout(timer)
+        if (waited && open && !paused) {
+          const { side } = open
+          open = null
+          hesitated += 1
+          await line(people[side].id, side, words)
+        }
+        continue
+      }
       await play(event)
       if (event.type === "done" || event.type === "error") { onEnd(); return }
     }
@@ -118,7 +144,14 @@ export function createPerformer({ live, dispatch, ring, voiced, onEnd }) {
   run()
 
   return {
-    push(...events) { queue.push(...events); wake() },
+    push(...events) {
+      queue.push(...events)
+      wake()
+      // Speech is made while earlier lines are still being spoken.
+      if (live && !silent() && people) {
+        for (const e of events) if (e.type === "say") chunks(e.text).filter((p) => p.say).forEach((p) => prepare(people[e.side].id, p.say))
+      }
+    },
     pause(value) { paused = value },
     speed(value) { speed = value },
     skip(until) { skip = until },

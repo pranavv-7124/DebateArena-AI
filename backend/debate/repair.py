@@ -22,7 +22,8 @@ _FRACTION = re.compile(r"\b(?:half|a third|two thirds|a quarter|most|majority) o
 
 
 _FILLER = re.compile(
-    r"\b(?:let(?:'|’)?s be (?:clear|honest)|we (?:need to|must) (?:act|be proactive|prioriti[sz]e|do better)|proactive|"
+    r"\b(?:let(?:'|’)?s be (?:clear|honest|realistic|real)|recipe for disaster|disaster waiting to happen|wishful thinking|"
+    r"simple equation|(?:it(?:'|’)?s|that(?:'|’)?s|just) (?:common sense|basic stuff)|we (?:need to|must) (?:act|be proactive|prioriti[sz]e|do better)|proactive|"
     r"it(?:'|’)?s (?:that simple|as simple as that)|simple as that|at the end of the day|robust|multifaceted|"
     r"complex issue|slippery slope|not rocket science|food for thought)\b", re.I)
 _TAG = re.compile(r"\s*\[\s*E\d[^\]]*\]")
@@ -95,9 +96,16 @@ def _grams(text: str, size: int) -> set[tuple]:
     return {tuple(words[i : i + size]) for i in range(len(words) - size + 1)}
 
 
-def tidy(text: str, *, names: dict[str, str], side: str, facts: str, sources: dict[str, str],
-         examples: str = "", earlier: str = "") -> str:
-    """Returns the passage without the sentences that should not be said."""
+_OPENER = re.compile(r"^(Look|Listen|Right|Okay|OK|Honestly|Seriously|Well|So|Now),\s+", re.I)
+_WRONG_VOTE = {
+    "pro": re.compile(r"\bvot(?:e|ing) (?:against|no)\b|\breject (?:this|the) motion\b", re.I),
+    "con": re.compile(r"\bvot(?:e|ing) (?:for|yes)\b|\b(?:support|pass) (?:this|the) motion\b", re.I),
+}
+
+
+def spoken_sentences(text: str, *, names: dict[str, str], side: str, facts: str, sources: dict[str, str],
+                     examples: str = "", earlier: str = "", finished: bool = True) -> list[str]:
+    """The sentences worth saying, in order. With `finished` off, more text is still coming."""
     me, them = names[side], names["con" if side == "pro" else "pro"]
     # A model that starts writing the other person's lines is cut off there.
     text = re.split(rf"\n\W*(?:{re.escape(them)}|AUDIENCE|MODERATOR)\W*(?::|chimes|replies|opens)", text, maxsplit=1, flags=re.I)[0]
@@ -106,7 +114,8 @@ def tidy(text: str, *, names: dict[str, str], side: str, facts: str, sources: di
     text = re.sub(r"\[(?!\s*E\d)[^\]\n]{0,60}\]|\((?:[a-z]+ing|laughs|pauses|sighs|smiles)\b[^)]{0,60}\)", "", text)
     text = re.sub(r"\*+([^*\n]+)\*+", r"\1", text).replace("*", "")
     text = re.sub(r"^\s*(?:#+|[-•])\s*", "", text, flags=re.M)
-    text = re.sub(r"^\W*(?:HOLE|DECISION)\W*:[^\n]*\n+", "", text)
+    text = re.sub(r"(?:[–—-]\s+){2,}", "– ", text)
+    text = re.sub(r"^\W*(?:HOLE|DECISION|POINT|MOOD)\W*:[^\n]*\n+", "", text)
     if text[:1] in "“\"":
         # Written like a novel: keep what is inside the quote marks and lose the narration.
         said = re.findall(r"[“\"]([^“”\"]+)(?:[”\"]|$)", text)
@@ -116,32 +125,68 @@ def tidy(text: str, *, names: dict[str, str], side: str, facts: str, sources: di
     text = re.sub(r"(\[\s*E\d[^\]]*\])\s+(?=[A-Z])", r"\1. ", text)  # so a leading tag stands alone
 
     leaked, said = _grams(examples, 6), _grams(earlier, 9)
-    kept, seen = [], set()
+    used = {m.group(1).lower() for line in sentences(earlier) if (m := _OPENER.match(line))}
     parts = [p for p in sentences(re.sub(r"([.!?])\s*(\[\s*E\d)", r"\1 \2", text)) if p]
+    whole = [bool(re.search(r"[.!?][\"'”’)]*$", p)) for p in parts]
     fakes = {i for i, p in enumerate(parts) if any(c not in sources for c in citations(p))}
     parts = [p if i not in fakes else "" for i, p in enumerate(place_tags(parts, sources))]
     narrated = re.compile(rf"^(?:{re.escape(me)}|She|He) (?:laughs|smiles|sighs|pauses|leans|shrugs|nods|grins|chuckles|shakes|looks)\b", re.I)
+    kept, seen = [], set()
     for i, sentence in enumerate(parts):
-        finished = re.search(r"[.!?][\"'”’)]*$", sentence)
-        if i == len(parts) - 1 and not finished and len(parts) > 1:
+        if i == len(parts) - 1 and not whole[i] and (len(parts) > 1 or not finished):
             continue
         key = re.sub(r"\W+", "", _TAG.sub("", sentence).lower())
-        if not key or narrated.match(sentence):
-            continue
-        if key in seen and len(key) > 12:
+        if not key or narrated.match(sentence) or (key in seen and len(key) > 12):
             continue
         seen.add(key)
-        if invented_figure(sentence, facts):
+        if invented_figure(sentence, facts) or _WRONG_VOTE[side].search(sentence):
             continue
         if _grams(sentence, 6) & leaked or _grams(sentence, 9) & said:
             continue
-        kept.append(sentence)
+        if opener := _OPENER.match(sentence):  # nobody starts every thought with "Look,"
+            if opener.group(1).lower() in used:
+                sentence = sentence[opener.end():]
+            used.add(opener.group(1).lower())
+        sentence = re.sub(r"\s+([,.!?;:])", r"\1", re.sub(r"\s{2,}", " ", sentence)).strip(" –-")
+        sentence = sentence[:1].upper() + sentence[1:]
+        kept.append(sentence if re.search(r"[.!?][\"'”’)]*$", sentence) else sentence + ".")
     plain = [s for s in kept if not _FILLER.search(s)]
-    if sum(len(s.split()) for s in plain) >= 25:
-        kept = plain
-    out = " ".join(kept)
-    out = re.sub(r"\s+([,.!?;:])", r"\1", re.sub(r"\s{2,}", " ", out)).strip()
-    return out if not out or re.search(r"[.!?][\"'”’)]*$", out) else out + "."
+    return plain if plain or not finished else kept
+
+
+def tidy(text: str, **how) -> str:
+    """Returns the passage without the sentences that should not be said."""
+    return " ".join(spoken_sentences(text, **how))
+
+
+class LiveTidy:
+    """Releases sentences while a passage is still being written.
+
+    A sentence waits until the next one has begun, because a source tag that
+    comes right after it still belongs to it.
+    """
+
+    def __init__(self, **how) -> None:
+        self.how = how
+        self.out: list[str] = []
+        self._keys: set[str] = set()
+
+    def feed(self, text: str, finished: bool = False) -> list[str]:
+        ready = spoken_sentences(text, finished=finished, **self.how)
+        tail = re.split(r"(?<=[.!?])[\"'”’)]*\s+", text.rstrip("\n"))[-1].strip()
+        begun = len(tail) > 2 and not tail.startswith("[") and not re.search(r"[.!?][\"'”’)]*$", tail)
+        fresh = []
+        for sentence in ready if finished or begun else ready[:-1]:
+            key = re.sub(r"\W+", "", _TAG.sub("", sentence).lower())
+            if key not in self._keys:
+                self._keys.add(key)
+                fresh.append(sentence)
+        self.out += fresh
+        return fresh
+
+    @property
+    def words(self) -> int:
+        return sum(len(s.split()) for s in self.out)
 
 
 def first_line(text: str, label: str) -> tuple[str, str]:

@@ -1,6 +1,7 @@
 """Full debates through the real API and ADK, against a scripted Ollama."""
 
 import asyncio
+import json
 import os
 import socket
 import tempfile
@@ -50,6 +51,7 @@ async def client(monkeypatch):
 
     monkeypatch.setattr(main, "gather_evidence", evidence)
     fake_ollama.seen.clear()
+    main._status.update(at=0.0, value=None)
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60) as c:
         yield c
@@ -86,7 +88,7 @@ async def test_every_format_reaches_a_verdict(client, format_id):
 
 async def test_speech_streams_and_the_full_window_is_requested(client):
     _, events = await run(client, format="quickfire", rigor="fast")
-    assert len(of(events, "delta")) > 40
+    assert len(of(events, "say")) > 8
     assert all(call["options"]["num_ctx"] == 8192 for call in fake_ollama.seen)
     assert any(call.get("format") for call in fake_ollama.seen), "JSON calls should use a schema"
     assert len(of(events, "ballot")) == 1
@@ -96,7 +98,7 @@ async def test_invented_quotes_and_rulings_are_thrown_away(client):
     _, events = await run(client, format="quickfire")
     claims = [c for e in of(events, "check") for c in e["claims"]]
     assert claims and not any(c["status"] == "contradicted" for c in claims)
-    analysis = of(events, "verdict")[0]["analysis"]
+    analysis = of(events, "analysis")[0]
     assert analysis["weakest_pro"] == ""
     assert [f["name"] for f in analysis["fallacies"]] == ["Hasty generalisation"]
 
@@ -115,18 +117,22 @@ async def test_each_reply_is_tied_to_the_point_it_answers(client):
     assert [p["ref"] for p in of(events, "turn_end")[2]["points"]] == ["C1", "C2"]
     heading = of(events, "turn_end")[2]["text"].splitlines()[0]
     assert heading == "## C1: Someone is missing from that sum"
-    assert "HOLE" not in "".join(e["text"] for e in of(events, "delta"))
-    assert sorted(t["status"] for t in of(events, "verdict")[0]["flow"]) == ["answered"] * 4 + ["dropped"] * 2
+    assert "HOLE" not in "".join(e["text"] for e in of(events, "say"))
+    assert [t["status"] for t in of(events, "verdict")[0]["flow"]] == ["answered"] * 4
 
 
 async def test_a_model_stuck_in_a_loop_does_not_end_the_debate(client, monkeypatch):
     reply_for = fake_ollama.reply_for
 
     def stuck(body):
-        system = body["messages"][0]["content"]
-        if "neutral moderator" in system or "prepares three" in body["messages"][-1]["content"]:
+        task = body["messages"][-1]["content"]
+        if "First line MOOD:" in task:
             raise fake_ollama.Stuck
-        return reply_for(body) if "Point to make" not in body["messages"][-1]["content"] else "I will say it plainly tonight. This one is worth arguing about, and I am glad to be the person who starts it off here."
+        if "frame it fairly" in task:
+            return "I am not going to do that."
+        if "First line POINT:" in task:
+            return "I will say it plainly tonight. This one is worth arguing about, and I am glad to be the person who starts it off here."
+        return reply_for(body)
 
     monkeypatch.setattr(fake_ollama, "reply_for", stuck)
     _, events = await run(client, format="quickfire", rigor="fast")
@@ -140,11 +146,38 @@ async def test_models_are_listed_and_checked(client):
     assert reply.status_code == 422
 
 
-async def test_a_speech_that_changes_sides_is_redone(client):
-    fake_ollama.state["drift_once"] = True
+async def test_a_sentence_for_the_wrong_side_is_never_said(client):
+    fake_ollama.state["wrong_vote"] = True
+    try:
+        _, events = await run(client, format="oxford", rigor="fast")
+    finally:
+        fake_ollama.state["wrong_vote"] = False
+    closing = next(e for e in of(events, "turn_end") if e["side"] == "pro" and e["kind"] == "closing")
+    assert "AGAINST" not in closing["text"] and "vote FOR" in closing["text"]
+
+
+async def test_speech_starts_before_it_is_finished_and_matches_the_record(client):
+    _, events = await run(client, format="quickfire", rigor="fast")
+    for turn in of(events, "turn_end"):
+        said = "".join(e["text"] for e in of(events, "say") if e["id"] == turn["id"])
+        assert said == turn["text"]
+        assert sum(e["id"] == turn["id"] for e in of(events, "say")) >= 2
+
+
+async def test_nothing_but_talk_happens_between_speeches(client):
+    """Silence is what makes a debate feel fake, so checks and judging wait until the talking is done."""
     _, events = await run(client, format="quickfire")
-    assert len(of(events, "turn_reset")) == 1
-    assert len(of(events, "turn_end")) == 4
+    kinds = [e["type"] for e in events]
+    assert kinds.index("check") > max(i for i, k in enumerate(kinds) if k == "turn_end")
+    assert kinds.index("verdict") < kinds.index("farewell") < kinds.index("analysis")
+    turns = [c for c in fake_ollama.seen if "You write what two people say" in c["messages"][0]["content"]]
+    assert len({json.dumps(c["messages"][:-1]) for c in turns}) == 1, "speakers must share one prefix"
+
+
+async def test_warming_up_loads_the_shared_prefix(client):
+    assert (await client.post("/api/warm", json={})).json() == {"warming": True}
+    await asyncio.gather(*main.warming)
+    assert fake_ollama.seen[-1]["options"]["num_predict"] == 1
 
 
 async def test_a_person_can_argue_one_side(client):

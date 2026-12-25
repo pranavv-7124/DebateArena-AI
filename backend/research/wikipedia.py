@@ -48,6 +48,6 @@ async def gather_evidence(queries: list[str], limit: int = 6) -> list[dict]:
         if not isinstance(article, dict):
             continue
         url = "https://en.wikipedia.org/wiki/" + quote(article["title"].replace(" ", "_"))
-        pool += [{"title": article["title"], "url": url, "text": text} for text in passages(article["extract"])]
-    chosen = select(queries, pool, limit)
+        pool += [{"title": article["title"], "url": url, "text": text} for text in passages(article["extract"], size=60)]
+    chosen = select(queries, pool, limit, per_page=3, subject=queries[0] if queries else "")
     return [{"id": f"E{n}", **item} for n, item in enumerate(chosen, 1)]

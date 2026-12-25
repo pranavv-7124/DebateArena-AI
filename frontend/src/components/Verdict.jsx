@@ -49,7 +49,8 @@ export function VoteCard({ title, note, people, onVote, onSkip, skip }) {
 
 export default function Verdict({ state, votes, onAgain }) {
   const { verdict, ballots, setup } = state
-  const { winner, score, analysis, penalties, criteria } = verdict
+  const { winner, score, penalties, criteria } = verdict
+  const analysis = verdict.analysis ?? { fallacies: [] }
   const loser = other(winner)
   const people = peopleOf(setup)
   const label = { pro: people.pro.name, con: people.con.name }
@@ -100,7 +101,7 @@ export default function Verdict({ state, votes, onAgain }) {
       <div className="decision">
         <div className="decision-text">
           {analysis.decisive_issue && <h3>{analysis.decisive_issue}</h3>}
-          <p>{analysis.summary}</p>
+          <p className={analysis.summary ? "" : "writing"}>{analysis.summary ?? "The judges are writing down their reasons."}</p>
           {analysis.common_ground && <p className="ground">{analysis.common_ground}</p>}
         </div>
         <div className="bars" role="img" aria-label={CRITERIA.map(([k, n]) => `${n}: ${label.pro} ${criteria.pro[k]}, ${label.con} ${criteria.con[k]}`).join(". ")}>
@@ -137,7 +138,7 @@ export default function Verdict({ state, votes, onAgain }) {
       </>}
 
       <div className="ledger">
-        <section>
+        {setup.rigor === "full" && verdict.analysis && <section>
           <h3>Errors in reasoning</h3>
           {analysis.fallacies.length ? (
             <ul>{analysis.fallacies.map((f, i) => (
@@ -146,7 +147,7 @@ export default function Verdict({ state, votes, onAgain }) {
                 {open === i && <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}><q>{f.quote.replace(/\s*\[E[^\]]*\]/g, "")}</q><p>{f.why}</p></motion.div>}
               </li>))}</ul>
           ) : <p className="empty">The judges found none worth naming.</p>}
-        </section>
+        </section>}
         <section>
           <h3>Points taken off</h3>
           {deductions.length ? <ul>{deductions.map((d, i) => <li key={i}><span className={`tag ${d.side}`}>{label[d.side]}</span><span>{d.label}{d.count > 1 ? `, ${d.count} times` : ""}</span><b>−{d.points.toFixed(1)}</b></li>)}</ul>

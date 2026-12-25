@@ -2,7 +2,7 @@ from backend.debate import scoring
 from backend.debate.flow import FlowSheet
 from backend.debate.formats import FORMATS
 from backend.debate.parsing import citations, clean_speech, find_quote, split_points, unsourced_figures
-from backend.debate.repair import first_line, short_title, tidy
+from backend.debate.repair import LiveTidy, first_line, short_title, tidy
 from backend.research.ranking import passages, select
 
 SOURCE = [{"id": "E1", "text": "Output rose by 8.0% across 61 firms in the trial."}]
@@ -147,3 +147,26 @@ def test_narration_quote_marks_and_filler_go():
     assert short_title("You’re painting a terrifying picture, but you have not considered why kids use it") == "You’re painting a terrifying picture"
     long = "The girl in the back row has not eaten lunch since Monday and nobody but her teacher has noticed it, because the app only counts whether she logged in."
     assert _tidy(f"We need to be proactive about this. {long}") == long
+
+
+def test_sentences_are_released_one_behind_and_add_up_to_the_whole():
+    text = "Dramatic much? [E2] It's a tiny association with depression, okay? Sixty percent of people lie. Look at who is on that bus. She is tired."
+    live = LiveTidy(names=NAMES, side="pro", facts=FACTS, sources={"E2": "Reviews find small associations with depression in adolescents."})
+    released = []
+    for end in range(5, len(text), 7):
+        released += live.feed(text[:end])
+    assert released and "She is tired." not in released
+    released += live.feed(text, finished=True)
+    assert " ".join(released) == _tidy(text)
+
+
+def test_nobody_starts_every_thought_the_same_way():
+    assert _tidy("Look, buses run late. Look, trains do too.") == "Look, buses run late. Trains do too."
+    assert _tidy("Look, trains run late.", earlier="Look, buses do.") == "Trains run late."
+
+
+def test_sources_that_wander_off_the_motion_are_left_out():
+    pool = [{"title": "Four-day workweek", "url": "a", "text": "Trials of a four-day workweek kept output steady in many firms."},
+            {"title": "US restaurants", "url": "b", "text": "Restaurants in the industry projected losses and staff cuts in the epidemic."}]
+    picked = select(["four-day workweek", "restaurant industry staff"], pool, subject="The four-day workweek should be standard")
+    assert [p["url"] for p in picked] == ["a"]

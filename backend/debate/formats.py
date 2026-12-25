@@ -49,8 +49,8 @@ class Format:
 def _exchange(asker: str, answerer: str, count: int, brief: str = "") -> list[Turn]:
     turns: list[Turn] = []
     for _ in range(count):
-        turns.append(Turn("question", asker, "Question", 35, brief))
-        turns.append(Turn("answer", answerer, "Answer", 80))
+        turns.append(Turn("question", asker, "Question", 25, brief))
+        turns.append(Turn("answer", answerer, "Answer", 50))
     return turns
 
 
@@ -72,12 +72,12 @@ _FORMATS = [
         "A fast read on any topic",
         [
             Phase("opening", "Openings", [
-                Turn("constructive", "pro", "Opening", 170),
-                Turn("constructive", "con", "Opening", 170),
+                Turn("constructive", "pro", "Opening", 90),
+                Turn("constructive", "con", "Opening", 90),
             ]),
             Phase("rebuttal", "Rebuttals", [
-                Turn("rebuttal", "pro", "Rebuttal", 150),
-                Turn("rebuttal", "con", "Rebuttal", 150),
+                Turn("rebuttal", "pro", "Rebuttal", 100),
+                Turn("rebuttal", "con", "Rebuttal", 100),
             ]),
         ],
     ),
@@ -88,21 +88,21 @@ _FORMATS = [
         "Seeing which side changes minds",
         [
             Phase("opening", "Openings", [
-                Turn("constructive", "pro", "Opening", 190),
-                Turn("constructive", "con", "Opening", 190),
+                Turn("constructive", "pro", "Opening", 135),
+                Turn("constructive", "con", "Opening", 135),
             ]),
             Phase("rebuttal", "Rebuttals", [
-                Turn("rebuttal", "pro", "Rebuttal", 160),
-                Turn("rebuttal", "con", "Rebuttal", 160),
+                Turn("rebuttal", "pro", "Rebuttal", 100),
+                Turn("rebuttal", "con", "Rebuttal", 100),
             ]),
             Phase("floor", "Question from the floor", [
                 Turn("floor", "floor", "Audience question", 35),
-                Turn("answer", "pro", "Answer", 80),
-                Turn("answer", "con", "Answer", 80),
+                Turn("answer", "pro", "Answer", 50),
+                Turn("answer", "con", "Answer", 50),
             ]),
             Phase("closing", "Closings", [
-                Turn("closing", "con", "Closing", 110),
-                Turn("closing", "pro", "Closing", 110),
+                Turn("closing", "con", "Closing", 60),
+                Turn("closing", "pro", "Closing", 60),
             ]),
         ],
     ),
@@ -112,13 +112,13 @@ _FORMATS = [
         "Each case is questioned before it is answered",
         "Testing how well a case holds up",
         [
-            Phase("pro-case", "Case for", [Turn("constructive", "pro", "Opening", 190)]),
+            Phase("pro-case", "Case for", [Turn("constructive", "pro", "Opening", 135)]),
             Phase("cross-pro", "Cross-examining the case for", _exchange("con", "pro", 2)),
-            Phase("con-case", "Case against", [Turn("constructive", "con", "Opening", 190)]),
+            Phase("con-case", "Case against", [Turn("constructive", "con", "Opening", 135)]),
             Phase("cross-con", "Cross-examining the case against", _exchange("pro", "con", 2)),
             Phase("rebuttal", "Rebuttals", [
-                Turn("rebuttal", "con", "Rebuttal", 150),
-                Turn("rebuttal", "pro", "Rebuttal", 150),
+                Turn("rebuttal", "con", "Rebuttal", 100),
+                Turn("rebuttal", "pro", "Rebuttal", 100),
             ]),
         ],
     ),
@@ -128,14 +128,14 @@ _FORMATS = [
         "A clash of values rather than statistics",
         "Moral and political questions",
         [
-            Phase("aff", "Affirmative case", [Turn("constructive", "pro", "Value case", 200, VALUE)]),
+            Phase("aff", "Affirmative case", [Turn("constructive", "pro", "Value case", 135, VALUE)]),
             Phase("cx-aff", "Cross-examination", _exchange("con", "pro", 1)),
-            Phase("neg", "Negative case", [Turn("constructive", "con", "Value case", 200, VALUE)]),
+            Phase("neg", "Negative case", [Turn("constructive", "con", "Value case", 135, VALUE)]),
             Phase("cx-neg", "Cross-examination", _exchange("pro", "con", 1)),
             Phase("rebuttal", "Rebuttals", [
-                Turn("rebuttal", "pro", "First rebuttal", 140),
-                Turn("rebuttal", "con", "Rebuttal", 160),
-                Turn("closing", "pro", "Second rebuttal", 100),
+                Turn("rebuttal", "pro", "First rebuttal", 100),
+                Turn("rebuttal", "con", "Rebuttal", 100),
+                Turn("closing", "pro", "Second rebuttal", 60),
             ]),
         ],
     ),
@@ -146,18 +146,18 @@ _FORMATS = [
         "Policy motions and quick thinking",
         [
             Phase("gov", "Government opens", [
-                Turn("constructive", "pro", "Government case", 180),
-                Turn("question", "con", "Point of information", 30, POI),
-                Turn("answer", "pro", "Reply", 60),
+                Turn("constructive", "pro", "Government case", 135),
+                Turn("question", "con", "Point of information", 25, POI),
+                Turn("answer", "pro", "Reply", 50),
             ]),
             Phase("opp", "Opposition opens", [
-                Turn("constructive", "con", "Opposition case", 180),
+                Turn("constructive", "con", "Opposition case", 135),
                 Turn("question", "pro", "Point of information", 30, POI),
-                Turn("answer", "con", "Reply", 60),
+                Turn("answer", "con", "Reply", 50),
             ]),
             Phase("whip", "Reply speeches", [
-                Turn("rebuttal", "con", "Opposition reply", 150),
-                Turn("rebuttal", "pro", "Government reply", 150),
+                Turn("rebuttal", "con", "Opposition reply", 100),
+                Turn("rebuttal", "pro", "Government reply", 100),
             ]),
         ],
     ),
@@ -167,13 +167,13 @@ _FORMATS = [
         "One side states a thesis, the other only asks questions",
         "Digging into assumptions",
         [
-            Phase("thesis", "Thesis", [Turn("constructive", "pro", "Thesis", 160)]),
+            Phase("thesis", "Thesis", [Turn("constructive", "pro", "Thesis", 135)]),
             Phase("inquiry", "Examination", _exchange("con", "pro", 3, SOCRATIC)),
             Phase("counter", "Counter-thesis", [
-                Turn("constructive", "con", "Counter-thesis", 170,
+                Turn("constructive", "con", "Counter-thesis", 135,
                      "Build your case on what the questioning just exposed."),
             ]),
-            Phase("final", "Final word", [Turn("rebuttal", "pro", "Defence", 150)]),
+            Phase("final", "Final word", [Turn("rebuttal", "pro", "Defence", 100)]),
         ],
     ),
 ]

@@ -52,7 +52,8 @@ export default function Arena({ id, held }) {
   const people = peopleOf(setup)
   const last = turns[turns.length - 1]
   const talking = (side) => state.talking === side || (!state.talking && mode === "live" && last?.speaking && last.side === side && last.text !== "")
-  const mood = (side) => (showVerdict ? (verdict.winner === side ? "happy" : "sad") : state.moods[side])
+  const pondering = (side) => last?.speaking && last.side === side && !state.talking && !waiting
+  const mood = (side) => (showVerdict ? (verdict.winner === side ? "happy" : "sad") : pondering(side) ? "thinking" : state.moods[side])
 
   // Nobody speaks until the curtain is up.
   useEffect(() => { setPlaying(!held) }, [held, setPlaying])
@@ -141,7 +142,7 @@ export default function Arena({ id, held }) {
           {turns.map((turn, i) => (
             <div key={turn.id} className="slot">
               {(i === 0 || turns[i - 1].phase !== turn.phase) && <h2 className="phase">{setup.phases.find((p) => p.id === turn.phase)?.title}</h2>}
-              {!(waiting?.id === turn.id) && <Speech turn={turn} person={turn.side === "floor" ? null : people[turn.side]} listener={turn.reaction && people[turn.reaction.side]} talking={turn === last && talking(turn.side)} onCite={cite} />}
+              {!(waiting?.id === turn.id) && <Speech turn={turn} person={turn.side === "floor" ? null : people[turn.side]} listener={turn.reaction && people[turn.reaction.side]} talking={turn === last && talking(turn.side)} pondering={turn === last && pondering(turn.side)} onCite={cite} />}
             </div>
           ))}
 

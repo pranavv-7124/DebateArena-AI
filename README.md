@@ -19,7 +19,7 @@ They are AI characters. So are the three judges who decide. Or take a side yours
 
 Twelve characters, from a retired judge in Mumbai to a chef in Milan. Each has a background, a way of talking, a blind spot and a voice of their own. They use each other's names, admit when a point lands, mutter when it doesn't, and have a last word together before they leave the stage. The people are invented; nobody is based on a real person.
 
-**They speak.** Voices are made on your own computer with the open [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model, so nothing is sent to a speech service. Words appear as they are said and lips follow the sound. While one person talks, the other's reply is already being written, so a slow model is much less noticeable.
+**They speak.** Voices are made on your own computer with the open [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model, so nothing is sent to a speech service. Words appear as they are said and lips follow the sound. Speech starts with the first finished sentence, while the rest is still being written, and the other person's reply is prepared as they listen. Fact checks and judging wait until the talking is done, so the debate keeps its pace even without a graphics card.
 
 ## The debate
 
@@ -47,13 +47,14 @@ Small local models drift, invent statistics and favour whoever they read first. 
 
 | Problem | What DebateArena does |
 |---|---|
-| Vague, generic speeches | Each person first jots down three points, each tied to a source and to someone it affects. Then they speak on one point at a time, imitating worked examples of good debating. |
+| Vague, generic speeches | Each person names one point before making it, tied to a source and to someone it affects, and imitates worked examples of good debating. |
+| Sources that wander off topic | Passages must match the motion itself, not only the search that found them. |
 | Rebuttals that miss the point | The engine picks the opposing argument and quotes it. The speaker must name the hole in it before saying a word of the reply. |
 | Dodged questions | The speaker commits to a decision first, then explains it and what it costs. |
 | Invented facts | Passages are retrieved from Wikipedia, ranked with BM25 and numbered before anyone speaks. A sentence with a statistic found in no source is cut, even when it is written in words ("sixty percent"). |
 | Misplaced sources | A source tag is moved to the sentence that uses the source, or removed if none does. |
 | Overstated evidence | A fact-checker compares each speech with the passages. A ruling only counts if it names a real source and a sentence that was really spoken. |
-| Switching sides | Openings, answers and closings are checked for their stance. If one drifted, it is said again. |
+| Switching sides | A sentence that asks for a vote for the other side is never spoken. |
 | Judges favouring the first speaker | Every judge reads the debate twice, once with each side first. Scores are averaged, and a judge who flips is marked as unreliable. |
 | Judges swayed by who is speaking | Names are removed from the transcript the judges read, and put back only after the ballots are in. |
 | Invented quotes in the verdict | Each quote is matched to the transcript and removed if nobody said it. |

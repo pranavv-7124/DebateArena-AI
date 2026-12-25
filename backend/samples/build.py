@@ -12,9 +12,7 @@ import json
 
 from backend.config import ROOT
 from backend.debate.engine import Debate
-from backend.schemas import (
-    Analysis, Ballot, Brief, DebateRequest, FactCheck, Farewell, Reaction,
-)
+from backend.schemas import Analysis, Ballot, Brief, DebateRequest, FactCheck
 
 OUT = ROOT / "frontend" / "src" / "data" / "sample.json"
 ITS = "https://en.wikipedia.org/wiki/Intelligent_tutoring_system"
@@ -146,37 +144,39 @@ ANALYSIS = Analysis(
 
 
 class ScriptedDebate(Debate):
-    """The normal engine, with the speeches read from the page instead of generated."""
+    """The normal engine, with the words read from this page instead of generated."""
+
+    def _read_brief(self, raw):
+        return Brief(
+            motion="AI should replace human teachers",
+            context="Tutoring software keeps improving while many countries cannot find enough teachers. Critics answer that teaching is only part of what a teacher does.",
+            definitions=["Replace: AI does the teaching job in place of a person, rather than assisting one",
+                         "Teacher: the adult responsible for a class in primary or secondary school"],
+            pro_burden="Show that pupils would be better off taught by AI than by people.",
+            con_burden="Show that something essential is lost when the teacher goes.",
+            key_question="Can a school do its job with no teachers in it?",
+            pro_queries=["tutoring software"], con_queries=["learning loss"],
+        )
 
     async def _speak(self, turn_id, turn, question):
         return SPEECHES[(turn.kind, turn.side)]
 
+    async def _react(self, turn_id, side, speech):
+        mood, line = next(v for k, v in REACTIONS.items() if k in speech)
+        await self.emit("reaction", id=turn_id, side=side, mood=mood, line=line)
+
+    async def _part(self, winner):
+        await self.emit("farewell", **FAREWELL)
+
 
 class ScriptedRuntime:
     async def stream(self, name, system, prompt, **_):
-        assert name == "audience"
-        yield QUESTION
+        yield QUESTION if name == "audience" else ""
 
     async def structured(self, name, system, prompt, schema, **_):
-        if schema is Brief:
-            return Brief(
-                motion="AI should replace human teachers",
-                context="Tutoring software keeps improving while many countries cannot find enough teachers. Critics answer that teaching is only part of what a teacher does.",
-                definitions=["Replace: AI does the teaching job in place of a person, rather than assisting one",
-                             "Teacher: the adult responsible for a class in primary or secondary school"],
-                pro_burden="Show that pupils would be better off taught by AI than by people.",
-                con_burden="Show that something essential is lost when the teacher goes.",
-                key_question="Can a school do its job with no teachers in it?",
-                pro_queries=["tutoring software"], con_queries=["learning loss"],
-            )
         if schema is FactCheck:
             found = next(v for k, v in CHECKS.items() if k in prompt)
             return FactCheck(claims=[dict(quote=q, status=s, evidence_id=e, note=n) for q, s, e, n in found])
-        if schema is Reaction:
-            mood, line = next(v for k, v in REACTIONS.items() if k in prompt)
-            return Reaction(mood=mood, line=line)
-        if schema is Farewell:
-            return Farewell(**FAREWELL)
         if schema is Ballot:
             reason, forward, backward = BALLOTS[name]
             pro_first = '"first" is PRO' in prompt

@@ -10,6 +10,7 @@ Run it on its own:  python -m uvicorn backend.tests.fake_ollama:app --port 11434
 import asyncio
 import json
 import os
+import re
 
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
@@ -22,7 +23,7 @@ class Stuck(Exception):
 
 
 seen: list[dict] = []
-state = {"drift_once": False}
+state = {"wrong_vote": False}
 DELAY = float(os.getenv("FAKE_DELAY", "0"))
 
 CASES = {
@@ -40,12 +41,20 @@ CASES = {
 
 
 def speaker_reply(task: str) -> str:
-    side = "AGAINST" if "voting AGAINST" in task or "vote AGAINST" in task or "should fail" in task else "FOR"
-    if "prepares three" in task:
-        side = "AGAINST" if "reasons to vote AGAINST" in task else "FOR"
-        return json.dumps({"points": [{"claim": c, "why": "Because that is how the week works.", "source": s, "person": "A person at work."} for c, s, _ in CASES[side]]})
-    if "Point to make:" in task:
-        return next(words for cases in CASES.values() for claim, _, words in cases if claim.rstrip(".") in task.split("Point to make:")[1])
+    if "Before anyone speaks, frame it" in task:
+        return ("MOTION: The four-day work week should be the default\nPRO MUST SHOW: that it works as the normal week\n"
+                "CON MUST SHOW: that it fails too many workplaces\nQUESTION: Do trial gains carry over to everybody?\n"
+                "SEARCH PRO: Four-day workweek; Occupational burnout\nSEARCH CON: Nursing shortage; Working time")
+    side = "FOR" if re.search(r", for the motion|vote FOR|should pass", task.split("Said so far:")[-1][-900:]) else "AGAINST"
+    if "First line MOOD:" in task:
+        return "MOOD: amused\nOh, that is a brave thing to say."
+    if "Leaving the stage" in task:
+        names = re.findall(r"^(.+): \.\.\.$", task, flags=re.M)
+        return f"{names[0]}: You got me on the hospitals.\n{names[1]}: And you nearly had me on the fifth day."
+    if "First line POINT:" in task:
+        covered = task.split("Already covered")[-1] if "Already covered" in task else ""
+        claim, _, words = next(c for c in CASES[side] if c[0].rstrip(".") not in covered)
+        return f"POINT: {claim}\n{words}"
     if "First line HOLE:" in task:
         return ("HOLE: Someone is missing from that sum\nYou have counted the hours and left out the person working them. "
                 "Look at who covers the gap when it opens. That is where this breaks, and it is why I cannot follow you there.")
@@ -53,10 +62,13 @@ def speaker_reply(task: str) -> str:
         return ("DECISION: Pay for cover out of the savings\nI would pay for the extra shift from what the change saves, and publish the bill every year. "
                 "Some managers will hate that. They can explain why to the people on the rota.")
     if "closes: the last words" in task:
-        return ("We started with a question about who pays and we are ending on it. You heard the answer from the ward and from the shop. "
-                f"I am asking you to vote {side} this motion, tonight, with that person in mind.")
+        wrong = " Vote AGAINST it, whatever you do." if state["wrong_vote"] and side == "FOR" else ""
+        return ("We started with a question about who pays and we are ending on it. You heard the answer from the ward and from the shop."
+                f"{wrong} I am asking you to vote {side} this motion, tonight, with that person in mind.")
     if "one question about it" in task:
         return "So who stands at the bed on the fifth day, and who pays her?"
+    if task == "Ready?":
+        return "Yes"
     raise AssertionError(task[-300:])
 
 
@@ -65,23 +77,6 @@ def reply_for(body: dict) -> str:
     user = body["messages"][-1]["content"]
     if "You write what two people say" in system:
         return speaker_reply(user)
-    if "neutral moderator" in system:
-        return json.dumps({
-            "motion": "The four-day work week should be the default",
-            "context": "Trials look promising. Critics doubt they apply to every sector.",
-            "definitions": ["Default: the normal contract unless both sides agree otherwise"],
-            "pro_burden": "Show that a shorter week works as the normal arrangement.",
-            "con_burden": "Show that it fails or harms too many workplaces.",
-            "key_question": "Do gains in trials carry over to the whole economy?",
-            "pro_queries": ["four-day week trial"], "con_queries": ["labour shortage nursing"],
-        })
-    if "classify which side" in system:
-        if state["drift_once"]:
-            state["drift_once"] = False
-            return '{"stance": "unclear"}'
-        speech = user.split("SPEECH:")[1]
-        against = "vote AGAINST" in speech or any(words[:40] in speech for *_, words in CASES["AGAINST"])
-        return json.dumps({"stance": "against" if against else "for"})
     if "fact-checker" in system:
         first = next((s for s in ("Rested people make fewer mistakes, and one trial kept output level", "Nursing cover depends on hours worked") if s in user), "")
         return json.dumps({"claims": [
@@ -100,17 +95,13 @@ def reply_for(body: dict) -> str:
             "summary": "CON won because staffing was never fully met.", "decisive_issue": "Whether services can compress time",
             "strongest_pro": "Half the chairs are empty and the rest are shopping for shoes.",
             "strongest_con": "She is not a volunteer, she is another salary.",
-            "weakest_pro": "An invented sentence nobody said in the debate.", "weakest_con": "Nobody ran a study on the bakery.",
+            "weakest_pro": "An invented sentence nobody said in the debate.", "weakest_con": "You close, or you hire, and both of those cost you the rent.",
             "fallacies": [
-                {"side": "con", "name": "Hasty generalisation", "quote": "Nobody ran a study on the bakery.", "why": "No comparison was given."},
+                {"side": "con", "name": "Hasty generalisation", "quote": "You close, or you hire, and both of those cost you the rent.", "why": "No comparison was given."},
                 {"side": "pro", "name": "Straw man", "quote": "Totally made up words here for testing", "why": ""},
             ],
             "common_ground": "Rest matters.", "advice_pro": "Name the sectors.", "advice_con": "Cost it.",
         })
-    if "slips out of you" in system:
-        return '{"mood": "amused", "line": "Oh, that is a brave thing to say."}'
-    if "turn to each other before leaving" in system:
-        return json.dumps({"pro": "You got me on the hospitals.", "con": "And you nearly had me on the fifth day."})
     if "audience member" in system:
         return "Who pays for the extra cover?"
     raise AssertionError(system[:200])
@@ -133,13 +124,15 @@ async def chat(request: Request):
     try:
         text = reply_for(body)
     except Stuck:
-        return {"error": "prediction aborted, token repeat limit reached"}
+        error = {"error": "prediction aborted, token repeat limit reached"}
+        return StreamingResponse(iter([json.dumps(error) + "\n"])) if body.get("stream") else error
     if not body.get("stream"):
         await asyncio.sleep(DELAY * 10)
         return {"model": body["model"], "message": {"role": "assistant", "content": text}, "done": True,
                 "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
 
     async def feed():
+        await asyncio.sleep(DELAY * 15)  # reading the prompt
         for word in text.split(" "):
             await asyncio.sleep(DELAY)
             yield json.dumps({"model": body["model"], "message": {"role": "assistant", "content": word + " "}, "done": False}) + "\n"

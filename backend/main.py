@@ -1,8 +1,10 @@
 """The HTTP API. Also serves the built interface when there is one."""
 
 import asyncio
+import contextlib
 import json
 import os
+import time
 from contextlib import asynccontextmanager
 
 import httpx
@@ -11,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from backend.agents import prompts
 from backend.agents.runtime import AdkRuntime
 from backend.config import ROOT, settings
 from backend.debate.engine import Debate
@@ -18,11 +21,12 @@ from backend import voice
 from backend.debate.formats import FORMATS
 from backend.debate.people import PEOPLE, card, voice_of
 from backend.research.wikipedia import gather_evidence
-from backend.schemas import DebateRequest, TurnRequest, VoiceRequest, VoteRequest
+from backend.schemas import DebateRequest, TurnRequest, VoiceRequest, VoteRequest, WarmRequest
 from backend.store import Store
 
 DIST = ROOT / "frontend" / "dist"
 live: dict[str, Debate] = {}
+warming: set[asyncio.Task] = set()
 store = Store(settings.database)
 
 
@@ -49,13 +53,25 @@ async def health() -> dict:
     return {**await _model_status(), "voice": voice.available()}
 
 
+_status: dict = {"at": 0.0, "value": None}
+
+
 async def _model_status() -> dict:
+    """Listing models can take seconds while Ollama is busy, so a good answer is kept for a minute."""
+    if _status["value"] and time.monotonic() - _status["at"] < 60:
+        return _status["value"]
+    value = await _ask_models()
+    _status.update(at=time.monotonic(), value=value if value["ready"] else None)
+    return value
+
+
+async def _ask_models() -> dict:
     """Every model that could run a debate now, and which one is used by default."""
     models, problem, slow = [], "", False
     if settings.gemini_ready:
         models.append({"id": f"gemini/{settings.gemini_model}", "name": f"Gemini ({settings.gemini_model})"})
     try:
-        async with httpx.AsyncClient(timeout=3) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15, connect=2)) as client:
             tags = await client.get(f"{settings.ollama_host}/api/tags")
             tags.raise_for_status()
             loaded = await client.get(f"{settings.ollama_host}/api/ps")
@@ -83,6 +99,28 @@ async def _model_status() -> dict:
         "ready": ready, "model": default.split("/", 1)[-1], "default": default, "models": models,
         "slow": slow, "message": "" if ready else problem,
     }
+
+
+@app.post("/api/warm", status_code=202)
+async def warm(body: WarmRequest) -> dict:
+    """Loads the model and the shared instructions while someone is still choosing a motion."""
+    if any(d.status == "running" for d in live.values()) or not (await _model_status())["ready"]:
+        return {"warming": False}
+    if not (body.model or settings.model).startswith("ollama"):
+        return {"warming": False}
+
+    async def load() -> None:
+        with contextlib.suppress(Exception):
+            async for _ in AdkRuntime(body.model).stream("warm", prompts.SPEAKER, "Ready?", max_tokens=1, examples=prompts.EXAMPLES):
+                pass
+
+        if voice.available():
+            await asyncio.to_thread(voice.say, "moderator", "Good evening, and welcome.")
+
+    task = asyncio.create_task(load())
+    warming.add(task)
+    task.add_done_callback(warming.discard)
+    return {"warming": True}
 
 
 @app.post("/api/voice")

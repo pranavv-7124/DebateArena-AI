@@ -25,7 +25,7 @@ function Line({ text, marks, fake, onCite }) {
   })
 }
 
-function Speech({ turn, person, listener, talking, onCite }) {
+function Speech({ turn, person, listener, talking, pondering, onCite }) {
   const small = ["question", "answer", "floor"].includes(turn.kind)
   const marks = [
     ...(turn.checks ?? []).filter((c) => c.status !== "not_covered").map((c) => ({ ...c, title: `${RULING[c.status].word}. ${c.note}` })),
@@ -43,7 +43,7 @@ function Speech({ turn, person, listener, talking, onCite }) {
       animate={{ opacity: 1, x: 0, y: 0 }}
       transition={{ type: "spring", stiffness: 210, damping: 28 }}
     >
-      {person && <div className="portrait"><Face who={person.id} talking={talking} flip={turn.side === "con"} /></div>}
+      {person && <div className="portrait"><Face who={person.id} mood={pondering ? "thinking" : "unmoved"} talking={talking} flip={turn.side === "con"} /></div>}
       <header>
         <span className="who">{person?.name ?? "Audience"}</span>
         <h3>{turn.title}</h3>
@@ -61,7 +61,7 @@ function Speech({ turn, person, listener, talking, onCite }) {
             </h4>
           )
         })}
-        {turn.speaking && !turn.text && <p className="thinking"><i /><i /><i /><span className="sr">Preparing</span></p>}
+        {turn.speaking && !talking && <p className="thinking"><i /><i /><i /><span className="sr">Preparing</span></p>}
       </div>
       {turn.checks?.length > 0 && (
         <details className="checks">

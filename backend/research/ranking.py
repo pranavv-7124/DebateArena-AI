@@ -44,8 +44,16 @@ def bm25(query: str, documents: list[str], k1: float = 1.4, b: float = 0.6) -> l
     return scores
 
 
-def select(queries: list[str], pool: list[dict], limit: int = 8, per_page: int = 2) -> list[dict]:
-    """Takes the best passage for each query in turn, so both sides get sources."""
+def select(queries: list[str], pool: list[dict], limit: int = 8, per_page: int = 2, subject: str = "") -> list[dict]:
+    """Takes the best passage for each query in turn, so both sides get sources.
+
+    With a `subject`, passages that match a query but wander off the motion are left out:
+    a stray source drags the whole debate with it.
+    """
+    if subject:
+        fit = bm25(subject, [f"{p['title']} {p['title']} {p['text']}" for p in pool])
+        bar = 0.4 * max(fit, default=0)
+        pool = [p for p, score in zip(pool, fit) if score >= bar and score > 0]
     texts = [p["text"] for p in pool]
     ranked = []
     for query in queries:

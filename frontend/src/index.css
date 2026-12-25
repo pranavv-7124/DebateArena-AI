@@ -320,6 +320,8 @@ mark.unsourced { text-decoration: underline dotted 2.5px var(--bad); }
 .parting .con .face { background: var(--con); }
 .parting blockquote { font: 500 19px/1.45 var(--reading); background: var(--ink-2); border-radius: 12px; padding: 16px 20px; }
 
+.writing { color: var(--soft); }
+
 /* a person's desk */
 .desk { position: fixed; inset: auto 0 0; z-index: 30; width: min(940px, 100%); margin: 0 auto; background: var(--ink-3); border-radius: 14px 14px 0 0; border-top: 7px solid var(--paper); padding: 18px clamp(16px, 3vw, 28px) 20px; }
 .desk.pro { border-color: var(--pro); } .desk.con { border-color: var(--con); }
@@ -436,6 +438,9 @@ mark.unsourced { text-decoration: underline dotted 2.5px var(--bad); }
 .face-eyes { transform-origin: 100px 90px; animation: blink 4.6s infinite; }
 .face-iris { transform: translate(calc(var(--look-x, 0) * 3.6px), calc(var(--look-y, 0) * 2px)); transition: transform 0.12s linear; }
 .flip .face-iris { transform: translate(calc(var(--look-x, 0) * -3.6px), calc(var(--look-y, 0) * 2px)); }
+.ponder .face-iris { transform: translate(2.4px, -2.6px); }
+.ponder .face-head { animation: ponder 3.2s ease-in-out infinite; }
+@keyframes ponder { 0%, 100% { transform: rotate(2.5deg); } 50% { transform: rotate(4deg) translateY(-1px); } }
 .face-brow { transition: transform 0.35s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .face-lips { transition: d 0.35s; }
 .face-mouth { transform-origin: 100px 125px; transform: scale(calc(1.05 - var(--mouth, 0) * 0.18), calc(0.16 + var(--mouth, 0) * 1.05)); }
