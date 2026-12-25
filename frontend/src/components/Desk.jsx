@@ -3,7 +3,6 @@ import { motion } from "framer-motion"
 import { Mic, Square } from "lucide-react"
 import { api } from "../lib/api.js"
 import { canListen, listen } from "../lib/browser.js"
-import { label } from "../lib/debate.js"
 import { wordCount } from "../lib/text.js"
 
 const TASK = {
@@ -59,7 +58,7 @@ export default function Desk({ id, waiting }) {
     <motion.form className={`desk ${waiting.side}`} initial={{ y: "105%" }} animate={{ y: 0 }} exit={{ y: "105%" }}
       transition={{ type: "spring", stiffness: 230, damping: 30 }} onSubmit={(e) => { e.preventDefault(); send(text) }}>
       <div className="desk-head">
-        <span className="who">{floor ? "Your question" : `Your ${waiting.title.toLowerCase()}, for ${label[waiting.side].toLowerCase()}`}</span>
+        <span className="who">{floor ? "Your question" : `Your ${waiting.title.toLowerCase()}, ${waiting.side === "pro" ? "for" : "against"} the motion`}</span>
         <span className="desk-task">{TASK[waiting.kind]}</span>
         {left < 300 && <time>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</time>}
       </div>

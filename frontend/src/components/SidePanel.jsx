@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ExternalLink } from "lucide-react"
+import { nameOf } from "../lib/people.js"
 
 const STATUS = { open: "No reply yet", answered: "Answered", defended: "Answered, then defended", dropped: "Never answered" }
 
-export function FlowSheet({ flow, onJump }) {
+export function FlowSheet({ flow, setup, onJump }) {
   if (!flow.length) return <p className="empty">Each point appears here as it is made, followed by every reply to it.</p>
   return (
     <div className="flow">
@@ -12,7 +13,7 @@ export function FlowSheet({ flow, onJump }) {
         const threads = flow.filter((t) => t.side === side)
         return threads.length > 0 && (
           <section key={side}>
-            <h4>{side === "pro" ? "Pro's points" : "Con's points"}</h4>
+            <h4>{nameOf(setup, side)}: points made {side === "pro" ? "for" : "against"}</h4>
             <ol>
               <AnimatePresence initial={false}>
                 {threads.map((thread) => (
@@ -55,14 +56,14 @@ function Sources({ evidence, focus }) {
   )
 }
 
-function Brief({ brief }) {
+function Brief({ brief, setup }) {
   if (!brief) return <p className="empty">The moderator is still framing the motion.</p>
   return (
     <div className="brief-panel">
       <p>{brief.context}</p>
       {brief.definitions.length > 0 && <><h4>Terms</h4><ul>{brief.definitions.map((d) => <li key={d}>{d}</li>)}</ul></>}
-      <h4>What pro must show</h4><p>{brief.pro_burden}</p>
-      <h4>What con must show</h4><p>{brief.con_burden}</p>
+      <h4>What {nameOf(setup, "pro")} must show</h4><p>{brief.pro_burden}</p>
+      <h4>What {nameOf(setup, "con")} must show</h4><p>{brief.con_burden}</p>
       <h4>The question</h4><p>{brief.key_question}</p>
     </div>
   )
@@ -82,9 +83,9 @@ export default function SidePanel({ state, tab, setTab, open, setOpen, focus, on
         ))}
       </div>
       <div className="panel-body" role="tabpanel">
-        {tab === "flow" && <FlowSheet flow={state.flow} onJump={onJump} />}
+        {tab === "flow" && <FlowSheet flow={state.flow} setup={state.setup} onJump={onJump} />}
         {tab === "sources" && <Sources evidence={state.evidence} focus={focus} />}
-        {tab === "brief" && <Brief brief={state.brief} />}
+        {tab === "brief" && <Brief brief={state.brief} setup={state.setup} />}
       </div>
     </aside>
   )

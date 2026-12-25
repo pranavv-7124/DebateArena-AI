@@ -10,14 +10,12 @@ export const MOTIONS = [
 // Shown when the server is not reachable, so the page still explains itself.
 export const FORMATS = [
   ["quickfire", "Quickfire", "One case, one rebuttal, straight to the judges", "A fast read on any topic", "pc pc"],
-  ["oxford", "Oxford", "The audience votes before and after, and asks a question", "Seeing which side changes minds", "pc pc fpc cp"],
+  ["oxford", "Oxford", "The audience votes before and after, and asks a question", "Seeing who changes minds", "pc pc fpc cp"],
   ["crossfire", "Cross-examination", "Each case is questioned before it is answered", "Testing how well a case holds up", "p cpcp c pcpc cp"],
   ["lincoln-douglas", "Lincoln–Douglas", "A clash of values rather than statistics", "Moral and political questions", "p cp c pc pcp"],
   ["parliamentary", "Parliamentary", "Speeches interrupted by points of information", "Policy motions and quick thinking", "pcp cpc cp"],
-  ["socratic", "Socratic", "One side states a thesis, the other only asks questions", "Digging into assumptions", "p cpcpcp c p"],
+  ["socratic", "Socratic", "One person states a thesis, the other only asks questions", "Digging into assumptions", "p cpcpcp c p"],
 ].map(([id, name, tagline, best_for, shape]) => ({
   id, name, tagline, best_for,
   shape: shape.split(" ").map((phase) => [...phase].map((s) => ({ p: "pro", c: "con", f: "floor" })[s])),
 }))
-
-export const STYLES = [["analyst", "Analyst"], ["firebrand", "Firebrand"], ["philosopher", "Philosopher"], ["storyteller", "Storyteller"]]

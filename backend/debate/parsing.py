@@ -48,9 +48,13 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[\"'“A-Z0-9])", flat) if s.strip()]
 
 
-def clean_speech(text: str) -> str:
+def clean_speech(text: str, speaker: str = "") -> str:
     """Drops wrapping noise small models add around a speech."""
     text = text.strip()
+    if speaker:
+        text = re.sub(rf"^\W*(?:Dr\.?\s+)?{re.escape(speaker)}(?:\s+\w+)?\W*:\*?\*?\s*", "", text)
+    # Stage directions such as *leans forward* or (pauses) at the start of a line
+    text = re.sub(r"^[ \t]*(?:\*(?!\*)[^*\n]{3,70}\*(?!\*)|\([a-z][^)\n]{2,60}\))[ \t]*", "", text, flags=re.M)
     text = re.sub(r"^```\w*\s*|\s*```$", "", text)
     text = re.sub(r"^(?:okay|sure|certainly|here(?:'s| is))[^\n]{0,120}:\s*\n+", "", text, flags=re.I)
     text = re.sub(r"\n\s*[-*_]{3,}\s*(?=\n|$)", "\n", text)

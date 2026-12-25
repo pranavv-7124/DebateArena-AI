@@ -15,7 +15,7 @@ export default function Curtain({ motion: text, onClosed, onDone }) {
   }, [])
 
   return (
-    <motion.div className="curtain" exit={{ height: "12px" }} transition={{ duration: 0.75, ease: EASE }}>
+    <motion.div className="curtain" exit={{ height: "24px" }} transition={{ duration: 0.75, ease: EASE }}>
       <motion.div className="curtain-half pro" initial={{ x: "-104%" }} animate={{ x: 0 }} transition={{ duration: 0.6, ease: EASE }} />
       <motion.div className="curtain-half con" initial={{ x: "104%" }} animate={{ x: 0 }} transition={{ duration: 0.6, ease: EASE }} />
       <motion.p

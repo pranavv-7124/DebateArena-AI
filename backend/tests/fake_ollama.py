@@ -77,7 +77,7 @@ def reply_for(body: dict) -> str:
         pro, con = (7, 7) if pro_first else (6, 8)
         side = lambda n: {"reasoning": n, "evidence": n, "rebuttal": n, "clarity": 7}
         first, second = (pro, con) if pro_first else (con, pro)
-        return "```json\n" + json.dumps({"reason": "The first side met the staffing point head on.", "first": side(first), "second": side(second)}) + "\n```"
+        return "```json\n" + json.dumps({"reason": "The first side met the staffing point head on, and PRO let it go.", "first": side(first), "second": side(second)}) + "\n```"
     if "published decision" in system:
         return json.dumps({
             "summary": "CON won because staffing was never fully met.", "decisive_issue": "Whether services can compress time",
@@ -90,9 +90,13 @@ def reply_for(body: dict) -> str:
             ],
             "common_ground": "Rest matters.", "advice_pro": "Name the sectors.", "advice_con": "Cost it.",
         })
+    if "slips out of you" in system:
+        return '{"mood": "amused", "line": "Oh, that is a brave thing to say."}'
+    if "turn to each other before leaving" in system:
+        return json.dumps({"pro": "You got me on the hospitals.", "con": "And you nearly had me on the fifth day."})
     if "audience member" in system:
         return "Who pays for the extra cover?"
-    pro = "You are the PRO speaker" in system
+    pro = "You argue FOR the motion" in system
     if "Ask ONE question" in user:
         return "How would a hospital staff the fifth day?"
     if "Answer the question directly" in user:

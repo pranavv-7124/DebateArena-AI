@@ -6,6 +6,9 @@ google-adk>=2.8
 litellm>=1.80
 python-dotenv>=1.0
 
+# spoken voices
+kokoro-onnx>=0.6
+
 # tests
 pytest>=8
 pytest-asyncio>=0.24

@@ -1,9 +1,10 @@
-import { label } from "./debate.js"
+import { nameOf } from "./people.js"
 import { download } from "./browser.js"
 
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "debate"
 
-export function saveTranscript({ setup, brief, evidence, turns, ballots, verdict }) {
+export function saveTranscript({ setup, brief, evidence, turns, ballots, verdict, farewell }) {
+  const label = { pro: nameOf(setup, "pro"), con: nameOf(setup, "con"), floor: "Audience" }
   const motion = brief.motion
   const lines = [`# ${motion}`, "", `${setup.format.name} debate, ${setup.model}`, "", brief.context, ""]
   for (const turn of turns) {
@@ -12,12 +13,14 @@ export function saveTranscript({ setup, brief, evidence, turns, ballots, verdict
       lines.push(`- ${{ supported: "Confirmed", contradicted: "Contradicted", not_covered: "Not settled by the sources" }[c.status]}: "${c.quote}"${c.evidence_id ? ` [${c.evidence_id}]` : ""} ${c.note}`)
     }
     if (turn.checks?.length) lines.push("")
+    if (turn.reaction) lines.push(`_${label[turn.reaction.side]}: "${turn.reaction.line}"_`, "")
   }
   if (verdict) {
     lines.push(`## Verdict: ${label[verdict.winner]} wins ${verdict.votes[verdict.winner]} to ${Math.min(...Object.values(verdict.votes))}`, "",
-      `Score: Pro ${verdict.score.pro}, Con ${verdict.score.con}`, "", verdict.analysis.summary, "")
+      `Score: ${label.pro} ${verdict.score.pro}, ${label.con} ${verdict.score.con}`, "", verdict.analysis.summary, "")
     for (const b of ballots) lines.push(`- ${b.name}: ${label[b.winner]} (${b.pro_total} to ${b.con_total}). ${b.reason}`)
     lines.push("")
+    for (const side of ["pro", "con"]) if (farewell?.[side]) lines.push(`${label[side]}: "${farewell[side]}"`, "")
   }
   if (evidence?.items.length) {
     lines.push("## Sources", "")
@@ -32,8 +35,9 @@ export async function saveCard({ brief, setup, verdict }) {
   const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 630 })
   const c = canvas.getContext("2d")
   const { winner, score, votes } = verdict
+  const label = { pro: nameOf(setup, "pro"), con: nameOf(setup, "con") }
   const total = score.pro + score.con || 1
-  const split = 1200 * Math.max(0.3, Math.min(0.7, 0.5 + ((score.pro - score.con) / total) * 1.6))
+  const split = 1200 * Math.max(0.42, Math.min(0.58, 0.5 + ((score.pro - score.con) / total) * 1.6))
   c.fillStyle = "#ffc02e"
   c.fillRect(0, 0, 1200, 630)
   c.fillStyle = "#6fc8ff"
@@ -57,10 +61,11 @@ export async function saveCard({ brief, setup, verdict }) {
   }
   c.fillText(line, 60, y)
   c.fillStyle = "#1b1430"
-  face(150, 900, "expanded")
-  c.fillText("Pro", 55, 430)
+  const size = Math.min(150, 540 / Math.max(label.pro.length, label.con.length))
+  face(size, 900, "expanded")
+  c.fillText(label.pro, 55, 430)
   c.textAlign = "right"
-  c.fillText("Con", 1145, 430)
+  c.fillText(label.con, 1145, 430)
   face(64, 800)
   c.fillText(score.con.toFixed(1), 1140, 520)
   c.textAlign = "left"

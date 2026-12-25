@@ -30,9 +30,21 @@
    }
   ],
   "human": null,
-  "styles": {
-   "pro": "analyst",
-   "con": "analyst"
+  "people": {
+   "pro": {
+    "id": "arjun",
+    "name": "Arjun",
+    "full": "Arjun Rao",
+    "role": "Startup founder",
+    "city": "Bengaluru"
+   },
+   "con": {
+    "id": "meera",
+    "name": "Meera",
+    "full": "Meera Kulkarni",
+    "role": "School principal",
+    "city": "Pune"
+   }
   },
   "rigor": "full",
   "model": "hand-written sample"
@@ -119,7 +131,7 @@
   "kind": "constructive",
   "title": "Opening",
   "human": false,
-  "text": "## Millions of pupils have no teacher\nThe choice is not between a machine and a wonderful teacher. By 2030 the world will be short of 44 million teachers [E1]. For a child in a class with nobody at the front, a patient tutor that never runs out is the only offer on the table.\n\n## Personal tutoring finally scales\nWe have known for decades that one-to-one tutoring transforms results, and that no country can pay for it [E7]. Software removes the cost barrier. Across 50 controlled evaluations it already beats ordinary teaching by a wide margin [E2].\n\n## Software treats every pupil alike\nA tired teacher marks the last essay differently from the first. A tutor that applies the same standard at midnight as at nine in the morning gives the quiet pupil at the back the same attention as the confident one at the front.",
+  "text": "## Millions of pupils have no teacher\nLook, I love teachers. My mother was one. But let's be honest about what we're choosing between. It isn't a robot or a brilliant teacher. By 2030 the world will be short of 44 million teachers [E1]. Forty-four million! For a child in a class with nobody at the front, a patient tutor that never runs out is the only offer on the table.\n\n## Personal tutoring finally scales\nAnd here's what gets me excited. We've known for decades that one-to-one tutoring transforms results, and that nobody can afford it [E7]. Software just deletes that cost. Across 50 controlled evaluations it already beats ordinary teaching by a wide margin [E2]. That isn't a demo. That's a track record.\n\n## Software treats every pupil alike\nOne more thing, Meera. A tired teacher marks the thirtieth essay differently from the first. You know it, I know it. A tutor that is just as fair at midnight as it was at nine in the morning gives the quiet kid at the back the same shot as the loud one at the front.",
   "points": [
    {
     "title": "Millions of pupils have no teacher",
@@ -173,6 +185,13 @@
   "floor": 61
  },
  {
+  "type": "reaction",
+  "id": "t1",
+  "side": "con",
+  "mood": "amused",
+  "line": "Oh, he's rehearsed that one."
+ },
+ {
   "type": "check",
   "id": "t1",
   "claims": [
@@ -208,7 +227,7 @@
   "kind": "constructive",
   "title": "Opening",
   "human": false,
-  "text": "## School is more than instruction\nThe motion says replace, so it must cover everything a teacher does. A teacher notices the pupil who has stopped eating lunch, breaks up a fight and persuades a teenager to try again. Even the literature on tutoring software concedes that people read tone and emotion better [E4].\n\n## We have already run this experiment\nIn the pandemic, children across the world were sent home to learn through screens. They lost about 35% of a school year, and the poorest lost most [E5]. That is what happens when the adult leaves the room.\n\n## Pupils cannot spot a confident error\nA learner is the person least able to notice a wrong answer. In one analysis, 47% of references written by a chatbot were invented [E6]. A teacher who guessed that often would not keep the job.",
+  "text": "## School is more than instruction\nThat was lovely, Arjun. Now come and stand in my corridor at eight in the morning. The motion says replace, so your software has to do all of it. It has to notice the girl who has stopped eating lunch. It has to break up a fight, and talk a boy out of dropping out. Even the research on your tutors says people read tone and emotion better [E4].\n\n## We have already run this experiment\nAnd we've tried sending the adults away. In the pandemic, children everywhere were sent home to learn from screens. They lost about 35% of a school year, and the poorest lost most [E5]. That is what happens when the adult leaves the room.\n\n## Pupils cannot spot a confident error\nThen there's the small matter of being wrong. A learner is the last person who can tell. In one analysis, 47% of references written by a chatbot were invented [E6]. If a teacher of mine guessed that often, we'd be having a very short meeting.",
   "points": [
    {
     "title": "School is more than instruction",
@@ -286,6 +305,13 @@
   "floor": 56
  },
  {
+  "type": "reaction",
+  "id": "t2",
+  "side": "pro",
+  "mood": "impressed",
+  "line": "Okay. That corridor thing was good."
+ },
+ {
   "type": "check",
   "id": "t2",
   "claims": [
@@ -326,7 +352,7 @@
   "kind": "rebuttal",
   "title": "Rebuttal",
   "human": false,
-  "text": "## C2: Emergency closure is not a trial of AI\nMy opponent says the pandemic tested this. It tested sudden closure, video calls and frightened families. Nobody had a tutor that adapts to each answer, so the 35% loss [E5] measures disruption rather than software.\n\n## C3: Tutors are not open-ended chatbots\nThey point to invented references. Those came from a general chatbot asked to write citations. Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].\n\nOur case stands because the strongest objections describe a bad emergency and the wrong tool. The shortage is still there, and nobody on the other side has told those pupils who will teach them.",
+  "text": "## C2: Emergency closure is not a trial of AI\nOkay, the corridor line was good. I felt that. But the pandemic? Come on. That wasn't AI teaching anyone. That was a frozen video call and a frightened family sharing one phone. The 35% loss [E5] tells you what chaos does. It tells you nothing about a tutor that adapts to every answer.\n\n## C3: Tutors are not open-ended chatbots\nAnd those invented references came from a general chatbot asked to write citations. Nobody is putting that in front of a ten-year-old. Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].\n\nSo here's my problem, Meera. You've described a bad emergency and the wrong tool. The empty classrooms are still empty. Who is teaching those children on Monday?",
   "points": [
    {
     "title": "Emergency closure is not a trial of AI",
@@ -412,6 +438,13 @@
   "floor": 69
  },
  {
+  "type": "reaction",
+  "id": "t3",
+  "side": "con",
+  "mood": "annoyed",
+  "line": "In every study? Every single one?"
+ },
+ {
   "type": "check",
   "id": "t3",
   "claims": [
@@ -441,7 +474,7 @@
   "kind": "rebuttal",
   "title": "Rebuttal",
   "human": false,
-  "text": "## P1: A shortage is a reason to hire\nThey say there is no teacher to replace. Then replacement is the wrong word. Filling an empty post is a different motion, and I would happily support it. The motion before us removes the teachers we do have.\n\n## P2: The evidence is about helping teachers\nThose evaluations compared software with ordinary lessons [E2], inside schools with adults in the building. They show a strong tool. They do not show a school running without its staff, and the same source says gains shrink on standardised tests.\n\nOur case stands because nobody has explained who notices the child in trouble. That was my first point, and it has had no reply.",
+  "text": "## P1: A shortage is a reason to hire\nWho's teaching them on Monday? Fair question. So hire someone! If the chair is empty, you aren't replacing anybody, you're filling it, and I'd shake your hand for that. But that isn't what you came here to defend. This motion takes out the teachers we do have.\n\n## P2: The evidence is about helping teachers\nYour fifty evaluations are good ones. I've no quarrel with them. But they compared software with ordinary lessons [E2], inside schools full of adults. They do not show a school running without its staff, and the same source says gains shrink on standardised tests.\n\nYou've built a very good tool, Arjun. I'd buy it. What you still haven't told me is who notices the girl who stopped eating lunch. I asked you that first. I'm still waiting.",
   "points": [
    {
     "title": "A shortage is a reason to hire",
@@ -540,6 +573,13 @@
   "floor": 48
  },
  {
+  "type": "reaction",
+  "id": "t4",
+  "side": "pro",
+  "mood": "worried",
+  "line": "Right. The lunch girl. I heard you."
+ },
+ {
   "type": "check",
   "id": "t4",
   "claims": [
@@ -585,7 +625,7 @@
   "kind": "floor",
   "title": "Audience question",
   "human": false,
-  "text": "Would you accept this for your own child, and who would be in the room?",
+  "text": "Would you accept this for your own child? And who would be in the room with her?",
   "points": [],
   "citations": [],
   "fake_citations": [],
@@ -687,7 +727,7 @@
   "kind": "answer",
   "title": "Answer",
   "human": false,
-  "text": "Yes, I would accept it for my own child in the subjects where software already does well, and I would want adults on site for safety. Supervising a room is a different job from teaching, and it is far easier to staff.",
+  "text": "Honestly? Yes, for the subjects where the software is already good. And I'd want adults there to keep her safe. But look, supervising a room is a different job from teaching, and it's a much easier one to staff.",
   "points": [],
   "citations": [],
   "fake_citations": [],
@@ -789,7 +829,7 @@
   "kind": "answer",
   "title": "Answer",
   "human": false,
-  "text": "No, and the answer you just heard shows why. Once you need adults on site who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
+  "text": "No. And did you hear what he just said? He wants an adult in the room. Once you need adults who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
   "points": [],
   "citations": [],
   "fake_citations": [],
@@ -896,17 +936,22 @@
   "kind": "closing",
   "title": "Closing",
   "human": false,
-  "text": "This debate turned on one word: replace. The other side proved that software can teach a skill well, and I accept that. They were then asked about their own child and put an adult back in the room.\n\nA school without teachers has to answer for the pupil who is hungry, bullied or about to give up. Nobody on that side has said how. Give teachers the best tools ever built, and vote against removing them.",
+  "text": "It really came down to one word tonight. Replace.\n\nArjun showed us that software can teach a skill, and teach it well. I believe him. Then somebody asked about his own child, and the very first thing he did was put a grown-up back in the room. So would I.\n\nA child who is hungry, or bullied, or about to give up doesn't need a better explanation of fractions. She needs someone who knows her name. Give my teachers the best tools ever made. Just don't take the teachers.",
   "points": [
    {
-    "title": "This debate turned on one word: replace",
+    "title": "It really came down to one word tonight",
     "ref": null,
     "role": "point"
    },
    {
-    "title": "A school without teachers has to answer for the…",
-    "ref": "P1",
-    "role": "answer"
+    "title": "Arjun showed us that software can teach a skill…",
+    "ref": null,
+    "role": "point"
+   },
+   {
+    "title": "A child who is hungry, or bullied, or about…",
+    "ref": null,
+    "role": "point"
    }
   ],
   "citations": [],
@@ -923,12 +968,6 @@
       "turn_id": "t4",
       "side": "con",
       "title": "A shortage is a reason to hire",
-      "role": "answer"
-     },
-     {
-      "turn_id": "t8",
-      "side": "con",
-      "title": "A school without teachers has to answer for the…",
       "role": "answer"
      }
     ],
@@ -996,13 +1035,13 @@
     "status": "answered"
    }
   ],
-  "floor": 39
+  "floor": 45
  },
  {
   "type": "check",
   "id": "t8",
   "claims": [],
-  "floor": 39
+  "floor": 45
  },
  {
   "type": "turn_start",
@@ -1021,10 +1060,10 @@
   "kind": "closing",
   "title": "Closing",
   "human": false,
-  "text": "The question is who gets taught. My opponent describes a caring expert in every classroom. For millions of children that person does not exist and will not arrive by 2030.\n\nSoftware already matches expert tutors one to one [E3]. Keep adults for safety and care, and let the teaching itself be done by something that never leaves, never tires and reaches every village. That is what this motion offers.",
+  "text": "Meera keeps describing a wonderful person at the front of the class. I want that person too. But for millions of children she doesn't exist, and she isn't coming by 2030.\n\nSoftware already matches expert tutors one to one [E3]. So keep adults for safety, for care, for lunch. And let the teaching be done by something that never leaves, never gets tired, and turns up in every village. I'd rather give a child that than another promise.",
   "points": [
    {
-    "title": "The question is who gets taught",
+    "title": "Meera keeps describing a wonderful person at the front…",
     "ref": null,
     "role": "point"
    },
@@ -1051,12 +1090,6 @@
       "side": "con",
       "title": "A shortage is a reason to hire",
       "role": "answer"
-     },
-     {
-      "turn_id": "t8",
-      "side": "con",
-      "title": "A school without teachers has to answer for the…",
-      "role": "answer"
      }
     ],
     "status": "answered"
@@ -1123,7 +1156,7 @@
     "status": "answered"
    }
   ],
-  "floor": 42
+  "floor": 48
  },
  {
   "type": "check",
@@ -1136,7 +1169,7 @@
     "evidence_id": "E3"
    }
   ],
-  "floor": 45
+  "floor": 51
  },
  {
   "type": "judging",
@@ -1151,12 +1184,6 @@
       "turn_id": "t4",
       "side": "con",
       "title": "A shortage is a reason to hire",
-      "role": "answer"
-     },
-     {
-      "turn_id": "t8",
-      "side": "con",
-      "title": "A school without teachers has to answer for the…",
       "role": "answer"
      }
     ],
@@ -1245,7 +1272,7 @@
   "pro_total": 6.25,
   "con_total": 7.63,
   "order_sensitive": false,
-  "reason": "CON held PRO to the word replace. When PRO put adults back in the room during the audience question, the case became one for a very strong tool, which is not the motion.",
+  "reason": "Meera held Arjun to the word replace. When Arjun put adults back in the room during the audience question, the case became one for a very strong tool, which is not the motion.",
   "winner": "con"
  },
  {
@@ -1268,7 +1295,7 @@
   "pro_total": 7.42,
   "con_total": 6.88,
   "order_sensitive": false,
-  "reason": "PRO brought the larger body of evidence and used the tutoring reviews well. One claim overstated its source, and that kept this ballot close.",
+  "reason": "Arjun brought the larger body of evidence and used the tutoring reviews well. One claim overstated its source, and that kept this ballot close.",
   "winner": "pro"
  },
  {
@@ -1291,7 +1318,7 @@
   "pro_total": 5.75,
   "con_total": 7.55,
   "order_sensitive": false,
-  "reason": "CON's first point, about noticing a child in trouble, was raised in the opening and again in the rebuttal. PRO never answered it directly.",
+  "reason": "Meera's first point, about noticing a child in trouble, was raised in the opening and again in the rebuttal. Arjun never answered it directly.",
   "winner": "con"
  },
  {
@@ -1343,10 +1370,10 @@
    }
   },
   "analysis": {
-   "summary": "CON won by holding PRO to the exact wording of the motion. PRO showed that tutoring software teaches well and that the shortage is real, but conceded during the audience question that adults must stay. Two judges found that this gave away the word replace, while the evidence judge preferred PRO's use of research.",
+   "summary": "Meera won by holding Arjun to the exact wording of the motion. Arjun showed that tutoring software teaches well and that the shortage is real, but conceded during the audience question that adults must stay. Two judges found that this gave away the word replace, while the evidence judge preferred Arjun's use of research.",
    "decisive_issue": "Whether a school can work with no teachers in it",
    "strongest_pro": "For a child in a class with nobody at the front, a patient tutor that never runs out is the only offer on the table.",
-   "strongest_con": "Once you need adults on site who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
+   "strongest_con": "Once you need adults who know the children, comfort them and keep them working, you have hired teachers again and changed the job title.",
    "weakest_pro": "Tutoring software works step by step through known material, and it outperforms human tutors in every study [E3].",
    "weakest_con": "That is what happens when the adult leaves the room.",
    "fallacies": [
@@ -1381,7 +1408,7 @@
     "cited": 4,
     "fake_citations": 0,
     "unsourced_figures": 0,
-    "answered": 3,
+    "answered": 2,
     "supported": 3,
     "contradicted": 0,
     "dropped": 1
@@ -1398,12 +1425,6 @@
       "turn_id": "t4",
       "side": "con",
       "title": "A shortage is a reason to hire",
-      "role": "answer"
-     },
-     {
-      "turn_id": "t8",
-      "side": "con",
-      "title": "A school without teachers has to answer for the…",
       "role": "answer"
      }
     ],
@@ -1471,6 +1492,11 @@
     "status": "answered"
    }
   ]
+ },
+ {
+  "type": "farewell",
+  "pro": "The girl who stopped eating lunch. I had no answer for that, and I'm going to be thinking about it all week.",
+  "con": "Good. Now send me that software, Arjun. My maths teachers would love it, and they'll still be there to use it."
  },
  {
   "type": "done"

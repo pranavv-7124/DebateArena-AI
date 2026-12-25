@@ -2,18 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowDown, FastForward, Pause, Play, SkipForward } from "lucide-react"
 import { api } from "../lib/api.js"
+import { soundOn } from "../lib/browser.js"
+import { nameOf, peopleOf } from "../lib/people.js"
 import { useDebate } from "../lib/useDebate.js"
+import Face from "./Face.jsx"
 import TopBar from "./TopBar.jsx"
 import Speech from "./Speech.jsx"
 import SidePanel from "./SidePanel.jsx"
 import Desk from "./Desk.jsx"
 import Verdict, { VoteCard } from "./Verdict.jsx"
 
-function FloorBar({ share }) {
+function FloorBar({ share, setup }) {
   return (
-    <div className="floorbar" style={{ "--share": share }} role="img" aria-label={`Pro holds ${share}% of the floor`}
+    <div className="floorbar" style={{ "--share": share }} role="img" aria-label={`${nameOf(setup, "pro")} holds ${share}% of the floor`}
       title="Who is ahead so far, counted from sources cited, points answered and mistakes. The judges decide separately.">
-      <span>Pro {share}%</span><span className="floor-name">Floor</span><span>{100 - share}% Con</span>
+      <span>{nameOf(setup, "pro")} {share}%</span><span className="floor-name">Floor</span><span>{100 - share}% {nameOf(setup, "con")}</span>
     </div>
   )
 }
@@ -34,7 +37,7 @@ function Track({ setup, phase, turns }) {
 
 export default function Arena({ id, held }) {
   const debate = useDebate(id)
-  const { state, mode, votes, vote, playing, setPlaying, speed, setSpeed, ended, skip } = debate
+  const { state, mode, votes, vote, playing, setPlaying, speed, setSpeed, skip, reveal } = debate
   const [tab, setTab] = useState("flow")
   const [open, setOpen] = useState(false) // small screens only: the panel drops down on demand
   const [focus, setFocus] = useState(null)
@@ -46,9 +49,14 @@ export default function Arena({ id, held }) {
   const motionText = brief?.motion ?? setup?.topic ?? ""
   const showVerdict = verdict && (revealed || votes.after || setup.human)
 
-  useEffect(() => { if (held && mode === "replay") setPlaying(false) }, [held, mode, setPlaying])
-  const wasHeld = useRef(held)
-  useEffect(() => { if (wasHeld.current && !held) setPlaying(true); wasHeld.current = held }, [held, setPlaying])
+  const people = peopleOf(setup)
+  const last = turns[turns.length - 1]
+  const talking = (side) => state.talking === side || (!state.talking && mode === "live" && last?.speaking && last.side === side && last.text !== "")
+  const mood = (side) => (showVerdict ? (verdict.winner === side ? "happy" : "sad") : state.moods[side])
+
+  // Nobody speaks until the curtain is up.
+  useEffect(() => { setPlaying(!held) }, [held, setPlaying])
+  useEffect(() => { if (showVerdict) reveal() }, [showVerdict, reveal])
 
   // Keep the newest words in view until the reader scrolls away.
   useEffect(() => {
@@ -99,11 +107,21 @@ export default function Arena({ id, held }) {
   return (
     <div className={`arena ${waiting && mode === "live" ? "has-desk" : ""}`}>
       <div className="arena-head">
-        <FloorBar share={state.floor} />
+        <FloorBar share={state.floor} setup={setup} />
         <TopBar>
           {mode === "live" && !state.done && !state.error && <button className="link" onClick={() => api.remove(id).catch(() => {})}>Stop the debate</button>}
         </TopBar>
-        {setup && <Track setup={setup} phase={state.phase} turns={turns} />}
+        {setup && (
+          <div className="podiums">
+            {["pro", "con"].map((side) => (
+              <div key={side} className={`podium ${side} ${talking(side) ? "live" : ""}`}>
+                <div className="tile"><Face who={people[side].id} mood={mood(side)} talking={talking(side)} flip={side === "con"} /></div>
+                <p><b>{people[side].full}</b><span>{side === "pro" ? "For" : "Against"}</span></p>
+              </div>
+            ))}
+            <Track setup={setup} phase={state.phase} turns={turns} />
+          </div>
+        )}
       </div>
 
       <main className="stage">
@@ -111,10 +129,10 @@ export default function Arena({ id, held }) {
           <div className="opening">
             <h1>{motionText || "Opening the debate"}</h1>
             {brief && <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{brief.key_question}</motion.p>}
-            {id === "sample" && <p className="sample-note">This sample was written by hand to show how a debate works. Its sources are real.</p>}
+            {id === "sample" && <p className="sample-note">This sample was written by hand to show how a debate works. The people are invented. The sources are real.</p>}
           </div>
           <AnimatePresence>
-            {askBefore && <VoteCard key="before" title="Where do you stand right now?" note="You will be asked again at the end." onVote={(s) => vote("before", s)} onSkip={() => setSkippedBefore(true)} skip="I would rather not say" />}
+            {askBefore && <VoteCard key="before" people={people} title="Where do you stand right now?" note="You will be asked again at the end." onVote={(s) => vote("before", s)} onSkip={() => setSkippedBefore(true)} skip="I would rather not say" />}
           </AnimatePresence>
 
           {state.evidence?.searched && !state.evidence.items.length && (
@@ -123,7 +141,7 @@ export default function Arena({ id, held }) {
           {turns.map((turn, i) => (
             <div key={turn.id} className="slot">
               {(i === 0 || turns[i - 1].phase !== turn.phase) && <h2 className="phase">{setup.phases.find((p) => p.id === turn.phase)?.title}</h2>}
-              {!(waiting?.id === turn.id) && <Speech turn={turn} onCite={cite} />}
+              {!(waiting?.id === turn.id) && <Speech turn={turn} person={turn.side === "floor" ? null : people[turn.side]} listener={turn.reaction && people[turn.reaction.side]} talking={turn === last && talking(turn.side)} onCite={cite} />}
             </div>
           ))}
 
@@ -136,7 +154,7 @@ export default function Arena({ id, held }) {
                 ))}
               </div>
               {verdict
-                ? <VoteCard title="The judges have decided. Who convinced you?" onVote={(s) => vote("after", s)} onSkip={() => setRevealed(true)} skip="Just show me the verdict" />
+                ? <VoteCard people={people} title="The judges have decided. Who convinced you?" onVote={(s) => vote("after", s)} onSkip={() => setRevealed(true)} skip="Just show me the verdict" />
                 : <p>The judges are reading the whole debate.</p>}
             </section>
           )}
@@ -154,12 +172,12 @@ export default function Arena({ id, held }) {
         {waiting && mode === "live" && <Desk key={waiting.id} id={id} waiting={waiting} />}
       </AnimatePresence>
       <AnimatePresence>
-        {mode === "replay" && !ended && !held && (
+        {(mode === "replay" || (mode === "live" && soundOn())) && !showVerdict && !held && !waiting && !state.error && (
           <motion.div className="controls" initial={{ y: 90 }} animate={{ y: 0 }} exit={{ y: 90 }}>
             <button onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause" : "Play"}>{playing ? <Pause size={20} /> : <Play size={20} />}</button>
             <button onClick={() => setSpeed(speed === 1 ? 2 : speed === 2 ? 4 : 1)} aria-label={`Speed ${speed} times. Change speed`}>{speed}×</button>
             <button onClick={() => { setFollow(true); skip("turn") }}><SkipForward size={18} /> Next</button>
-            <button onClick={() => { setFollow(true); skip("end") }}><FastForward size={18} /> Verdict</button>
+            {mode === "replay" && <button onClick={() => { setFollow(true); skip("end") }}><FastForward size={18} /> Verdict</button>}
           </motion.div>
         )}
         {!follow && !showVerdict && !state.error && turns.length > 0 && (

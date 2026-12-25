@@ -28,11 +28,24 @@ def build_interface() -> None:
     subprocess.run([npm, "run", "build"], cwd=FRONTEND, check=True)
 
 
+def get_voices() -> None:
+    from backend import voice
+
+    if voice.available() or "--no-voice" in sys.argv:
+        return
+    print("Downloading the voices once (about 200 MB). To skip: python start.py --no-voice")
+    try:
+        voice.download()
+    except Exception as error:
+        print(f"The voices could not be downloaded, so your browser's own voices will be used. {error}")
+
+
 if __name__ == "__main__":
     try:
         import uvicorn
     except ImportError:
         sys.exit("Install the Python packages first: pip install -r requirements.txt")
     build_interface()
+    get_voices()
     Timer(1.5, webbrowser.open, [URL]).start()
     uvicorn.run("backend.main:app", host="127.0.0.1", port=8000)

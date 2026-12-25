@@ -3,7 +3,8 @@
 
 export const emptyDebate = {
   setup: null, brief: null, evidence: null, phase: null, turns: [], flow: [], floor: 50,
-  status: "", waiting: null, judging: false, ballots: [], verdict: null, done: false, error: null,
+  status: "", waiting: null, judging: false, ballots: [], verdict: null, farewell: null, done: false, error: null,
+  talking: null, moods: { pro: "unmoved", con: "unmoved" },
 }
 
 const update = (turns, id, change) =>
@@ -25,9 +26,17 @@ export function step(state, event) {
     case "phase":
       return { ...state, phase: data.id }
     case "turn_start":
-      return { ...state, status: "", turns: [...state.turns, { ...data, text: "", speaking: true }] }
+      return { ...state, status: "", moods: { ...state.moods, [data.side]: "unmoved" }, turns: [...state.turns, { ...data, text: "", speaking: true }] }
     case "delta":
       return { ...state, turns: update(state.turns, data.id, (t) => ({ text: t.text + data.text })) }
+    case "clear":
+      return { ...state, turns: update(state.turns, data.id, { text: "" }) }
+    case "talking":
+      return { ...state, talking: data.side }
+    case "reaction":
+      return { ...state, moods: { ...state.moods, [data.side]: data.mood }, turns: update(state.turns, data.id, { reaction: data }) }
+    case "farewell":
+      return { ...state, farewell: data }
     case "turn_reset":
       return { ...state, turns: update(state.turns, data.id, { text: "", redone: data.reason }) }
     case "await_human":
@@ -55,21 +64,4 @@ export function step(state, event) {
 
 export const fold = (events) => events.reduce(step, emptyDebate)
 
-/** Expands a saved event list back into a performance: [event, pause before it in ms]. */
-export function script(events) {
-  const out = []
-  for (const event of events) {
-    if (event.type === "await_human" || event.type === "turn_reset") continue
-    if (event.type === "turn_end") {
-      for (const word of event.text.match(/\S+\s*/g) ?? []) {
-        out.push([{ type: "delta", id: event.id, text: word }, /[.?!:]\s*$/.test(word) ? 190 : 42])
-      }
-    }
-    const pause = { brief: 700, evidence: 1400, phase: 900, turn_start: 500, turn_end: 250, check: 700, judging: 900, ballot: 700, verdict: 900 }
-    out.push([event, pause[event.type] ?? 0])
-  }
-  return out
-}
-
 export const other = (side) => (side === "pro" ? "con" : "pro")
-export const label = { pro: "Pro", con: "Con", floor: "Audience" }

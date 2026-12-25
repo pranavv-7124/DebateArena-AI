@@ -1,7 +1,7 @@
 from backend.debate import scoring
 from backend.debate.flow import FlowSheet
 from backend.debate.formats import FORMATS
-from backend.debate.parsing import citations, find_quote, split_points, unsourced_figures
+from backend.debate.parsing import citations, clean_speech, find_quote, split_points, unsourced_figures
 from backend.research.ranking import passages, select
 
 SOURCE = [{"id": "E1", "text": "Output rose by 8.0% across 61 firms in the trial."}]
@@ -95,3 +95,9 @@ def test_every_format_gives_both_sides_a_case_and_a_reply():
         for side in ("pro", "con"):
             assert any(t.side == side and t.kind == "constructive" for t in turns), f.id
         assert len({p.id for p in f.phases}) == len(f.phases)
+
+
+def test_stage_directions_and_name_labels_are_not_spoken():
+    assert clean_speech("**Meera:** *leans forward* No.", "Meera") == "No."
+    assert clean_speech("(pauses) Look, it is simple.\n\n## Costs rise\nMeera pays (and so do you).", "Meera") == (
+        "Look, it is simple.\n\n## Costs rise\nMeera pays (and so do you).")

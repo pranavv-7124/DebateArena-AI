@@ -2,8 +2,10 @@ import { useEffect, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { Trash2 } from "lucide-react"
 import { api } from "../lib/api.js"
-import { label } from "../lib/debate.js"
+import { peopleOf } from "../lib/people.js"
 import TopBar from "./TopBar.jsx"
+
+const names = (d) => d.names ?? { pro: peopleOf().pro.name, con: peopleOf().con.name }
 
 export default function History({ onEnter }) {
   const [items, setItems] = useState(null)
@@ -33,8 +35,8 @@ export default function History({ onEnter }) {
         <h1>Past debates</h1>
         {all.length > 0 && (
           <>
-            <div className="tally" style={{ "--share": Math.round((pro / all.length) * 100) }} role="img" aria-label={`Pro won ${pro}, con won ${all.length - pro}`}>
-              <span>Pro won {pro}</span><span>Con won {all.length - pro}</span>
+            <div className="tally" style={{ "--share": Math.round((pro / all.length) * 100) }} role="img" aria-label={`The side in favour won ${pro}, the side against won ${all.length - pro}`}>
+              <span>For won {pro}</span><span>Against won {all.length - pro}</span>
             </div>
             <p className="lead">
               {voted.length > 0 && `You changed your mind in ${changed} of ${voted.length} debates you voted on. `}
@@ -53,9 +55,9 @@ export default function History({ onEnter }) {
             {shown.map((d) => (
               <motion.li key={d.id} layout exit={{ opacity: 0, x: 40 }}>
                 <button className="record" onClick={() => onEnter(d.id, d.motion)}>
-                  <span className={`tag ${d.winner}`}>{label[d.winner]}</span>
+                  <span className={`tag ${d.winner}`}>{names(d)[d.winner]}</span>
                   <span className="record-motion">{d.motion}</span>
-                  <span className="record-meta">{d.score.pro.toFixed(1)} to {d.score.con.toFixed(1)}, {d.format_name}{d.human ? `, you argued ${d.human}` : ""}</span>
+                  <span className="record-meta">{names(d).pro} {d.score.pro.toFixed(1)}, {names(d).con} {d.score.con.toFixed(1)}. {d.format_name}{d.human ? `, you argued ${d.human === "pro" ? "for" : "against"}` : ""}</span>
                   <time>{new Date(d.created_at * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</time>
                 </button>
                 {asking === d.id

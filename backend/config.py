@@ -23,6 +23,8 @@ class Settings:
         "WIKIPEDIA_API", "https://en.wikipedia.org/w/api.php"
     )
     floor_question_seconds: float = float(os.getenv("FLOOR_QUESTION_SECONDS", "60"))
+    # With voices on, people are still listening when the question opens.
+    listening_seconds: float = float(os.getenv("LISTENING_SECONDS", "1200"))
     human_turn_seconds: float = float(os.getenv("HUMAN_TURN_SECONDS", "1800"))
     max_running: int = int(os.getenv("MAX_RUNNING_DEBATES", "2"))
 

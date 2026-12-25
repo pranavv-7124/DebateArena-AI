@@ -180,22 +180,3 @@ _FORMATS = [
 
 FORMATS: dict[str, Format] = {f.id: f for f in _FORMATS}
 
-
-STYLES: dict[str, dict[str, str]] = {
-    "analyst": {
-        "name": "Analyst",
-        "prompt": "Speak like a careful analyst: precise claims, clear cause and effect, plain words.",
-    },
-    "firebrand": {
-        "name": "Firebrand",
-        "prompt": "Speak like a passionate campaigner: short sentences, vivid stakes, moral urgency. Never insult.",
-    },
-    "philosopher": {
-        "name": "Philosopher",
-        "prompt": "Speak like a philosopher: define terms, expose assumptions, use one sharp thought experiment.",
-    },
-    "storyteller": {
-        "name": "Storyteller",
-        "prompt": "Speak like a storyteller: ground each point in one concrete, clearly hypothetical everyday scene.",
-    },
-}

@@ -1,9 +1,8 @@
-import { memo, useState } from "react"
+import { memo } from "react"
 import { motion } from "framer-motion"
-import { Check, CircleHelp, Volume2, X } from "lucide-react"
-import { label } from "../lib/debate.js"
-import { blocks, inline, sentences, spoken } from "../lib/text.js"
-import { canSpeak, readAloud, stopReading } from "../lib/browser.js"
+import { Check, CircleHelp, X } from "lucide-react"
+import { blocks, inline, sentences } from "../lib/text.js"
+import Face from "./Face.jsx"
 
 const RULING = {
   supported: { word: "Confirmed", Icon: Check },
@@ -26,36 +25,28 @@ function Line({ text, marks, fake, onCite }) {
   })
 }
 
-function Speech({ turn, onCite }) {
-  const [reading, setReading] = useState(false)
+function Speech({ turn, person, listener, talking, onCite }) {
   const small = ["question", "answer", "floor"].includes(turn.kind)
   const marks = [
     ...(turn.checks ?? []).filter((c) => c.status !== "not_covered").map((c) => ({ ...c, title: `${RULING[c.status].word}. ${c.note}` })),
     ...(turn.unsourced ?? []).map((u) => ({ quote: u.quote, status: "unsourced", title: "This figure is in none of the sources" })),
   ]
   const point = (ref, text) => turn.points?.find((p) => (ref ? p.ref === ref : p.title === text || text.startsWith(p.title)))
-  const read = () => {
-    if (reading) { stopReading(); setReading(false); return }
-    setReading(true)
-    readAloud(spoken(turn.text), turn.side, () => setReading(false))
-  }
 
   return (
+    <>
     <motion.article
       id={turn.id}
       className={`speech ${turn.side} ${small ? "small" : ""} ${turn.speaking ? "speaking" : ""}`}
+      data-turn
       initial={{ opacity: 0, x: turn.side === "pro" ? -46 : turn.side === "con" ? 46 : 0, y: turn.side === "floor" ? 20 : 0 }}
       animate={{ opacity: 1, x: 0, y: 0 }}
       transition={{ type: "spring", stiffness: 210, damping: 28 }}
     >
+      {person && <div className="portrait"><Face who={person.id} talking={talking} flip={turn.side === "con"} /></div>}
       <header>
-        <span className="who">{label[turn.side]}</span>
-        <h3>{turn.title}{turn.human && turn.side !== "floor" ? ", by you" : ""}</h3>
-        {canSpeak && !turn.speaking && !small && (
-          <button className="icon" onClick={read} aria-label={reading ? "Stop reading" : "Read this speech aloud"} title={reading ? "Stop" : "Read aloud"}>
-            {reading ? <X size={17} /> : <Volume2 size={17} />}
-          </button>
-        )}
+        <span className="who">{person?.name ?? "Audience"}</span>
+        <h3>{turn.title}</h3>
       </header>
       {turn.redone && turn.speaking && <p className="redone">{turn.redone}</p>}
       <div className="words">
@@ -91,6 +82,13 @@ function Speech({ turn, onCite }) {
         </details>
       )}
     </motion.article>
+    {turn.reaction && listener && (
+      <motion.p className={`reaction ${turn.reaction.side}`} initial={{ opacity: 0, scale: 0.7, y: -14 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: "spring", stiffness: 330, damping: 21 }}>
+        <Face who={listener.id} mood={turn.reaction.mood} flip={turn.reaction.side === "con"} />
+        <span><b className="sr">{listener.name}, {turn.reaction.mood}: </b>{turn.reaction.line}</span>
+      </motion.p>
+    )}
+    </>
   )
 }
 

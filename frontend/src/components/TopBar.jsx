@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { Volume2, VolumeX } from "lucide-react"
-import { bell, remember } from "../lib/browser.js"
+import { bell, remember, soundOn } from "../lib/browser.js"
 
 export default function TopBar({ children }) {
-  const [sound, setSound] = useState(() => Boolean(remember("sound")))
+  const [sound, setSound] = useState(() => soundOn())
   const toggle = () => {
     remember("sound", !sound)
     setSound(!sound)
@@ -15,7 +15,7 @@ export default function TopBar({ children }) {
       <nav>
         {children}
         <a href="#/history">Past debates</a>
-        <button className="icon" onClick={toggle} aria-pressed={sound} aria-label={sound ? "Turn the bell off" : "Turn the bell on"} title={sound ? "Bell on" : "Bell off"}>
+        <button className="icon" onClick={toggle} aria-pressed={sound} aria-label={sound ? "Turn voices and sound off" : "Turn voices and sound on"} title={sound ? "Voices on" : "Voices off"}>
           {sound ? <Volume2 size={19} /> : <VolumeX size={19} />}
         </button>
       </nav>

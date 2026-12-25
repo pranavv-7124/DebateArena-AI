@@ -1,4 +1,4 @@
-// Sound, speech and small stored choices. Each one is optional: a browser that
+// The bell, dictation and small stored choices. Each one is optional: a browser that
 // lacks it, or blocks it, leaves the debate working.
 
 export function remember(key, value) {
@@ -11,10 +11,12 @@ export function remember(key, value) {
   return value ?? null
 }
 
+export const soundOn = () => remember("sound") ?? true
+
 let audio
 /** A small chamber bell: two struck partials that fade. */
 export function bell(strikes = 1) {
-  if (!remember("sound")) return
+  if (!soundOn()) return
   try {
     audio ??= new AudioContext()
     audio.resume()
@@ -35,19 +37,6 @@ export function bell(strikes = 1) {
     /* no audio device */
   }
 }
-
-export const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window
-export function readAloud(text, side, onEnd) {
-  speechSynthesis.cancel()
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"))
-  const speech = new SpeechSynthesisUtterance(text)
-  if (voices.length) speech.voice = voices[side === "con" ? Math.min(1, voices.length - 1) : 0]
-  speech.pitch = side === "con" ? 0.85 : 1.1
-  speech.rate = 1.05
-  speech.onend = speech.onerror = onEnd
-  speechSynthesis.speak(speech)
-}
-export const stopReading = () => canSpeak && speechSynthesis.cancel()
 
 const Recognition = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)
 export const canListen = Boolean(Recognition)

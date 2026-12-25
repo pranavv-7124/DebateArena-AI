@@ -1,24 +1,44 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-import { fold, script, step, emptyDebate } from "./debate.js"
+import { fold } from "./debate.js"
+import { announcement, chunks, opening } from "./lines.js"
 import { blocks, inline, sentences } from "./text.js"
 
 const sample = JSON.parse(readFileSync(new URL("../data/sample.json", import.meta.url)))
+const debate = fold(sample)
 
-test("the performed sample ends in the same state as the saved one", () => {
-  const played = script(sample).reduce((s, [event]) => step(s, event), emptyDebate)
-  const strip = (s) => JSON.stringify(s)
-  assert.equal(strip(played), strip(fold(sample)))
-  assert.equal(played.verdict.winner, "con")
+test("splitting a speech for the voice loses nothing and says no markup", () => {
+  for (const turn of debate.turns) {
+    const parts = chunks(turn.text)
+    assert.equal(parts.map((p) => p.raw).join(""), turn.text)
+    assert.ok(!parts.some((p) => /[#*[\]]|\bE\d/.test(p.say)))
+  }
+  assert.deepEqual(chunks("## C1: Title\nNo. Not at all, and I will tell you exactly why that is.").map((p) => Boolean(p.say)), [false, true])
 })
 
-test("a person's desk never opens in a replay", () => {
-  assert.ok(!script(sample).some(([e]) => e.type === "await_human"))
+test("the moderator introduces both people and announces the result", () => {
+  const people = debate.setup.people
+  assert.match(opening(debate.brief.motion, people).join(" "), /for it, Arjun Rao, startup founder\. And against it, Meera Kulkarni/)
+  assert.equal(announcement(debate.verdict, people), "The judges have decided, two to one. Meera wins.")
+})
+
+test("reactions change the listener's mood and are kept with the speech", () => {
+  assert.equal(debate.turns[1].reaction.side, "pro")
+  assert.equal(debate.turns.filter((t) => t.reaction).length, 4)
+  assert.ok(debate.farewell.con)
+})
+
+test("every line of the sample has a recording", () => {
+  const recorded = JSON.parse(readFileSync(new URL("../../public/voice/manifest.json", import.meta.url)))
+  for (const turn of debate.turns) {
+    const person = turn.side === "floor" ? "audience" : debate.setup.people[turn.side].id
+    for (const { say } of chunks(turn.text)) if (say) assert.ok(recorded[`${person}|${say}`], say)
+  }
 })
 
 test("every checked claim in the sample can be found in its speech", () => {
-  for (const turn of fold(sample).turns) {
+  for (const turn of debate.turns) {
     for (const claim of turn.checks ?? []) {
       const hit = blocks(turn.text).some((b) => sentences(b.text, [claim]).some((s) => s.mark))
       assert.ok(hit, claim.quote)

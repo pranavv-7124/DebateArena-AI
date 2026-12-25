@@ -75,6 +75,16 @@ class Analysis(BaseModel):
     advice_con: str = ""
 
 
+class Reaction(BaseModel):
+    mood: Literal["unmoved", "amused", "annoyed", "impressed", "worried"]
+    line: str
+
+
+class Farewell(BaseModel):
+    pro: str = ""
+    con: str = ""
+
+
 # ---- API input --------------------------------------------------------------
 
 
@@ -83,9 +93,16 @@ class DebateRequest(BaseModel):
     format: str = "oxford"
     human: Side | None = None
     rigor: Literal["fast", "full"] = "full"
-    pro_style: str = "analyst"
-    con_style: str = "analyst"
+    pro_person: str = "arjun"
+    con_person: str = "meera"
+    your_name: str = Field(default="", max_length=24)
+    voice: bool = False
     research: bool = True
+
+    @field_validator("your_name")
+    @classmethod
+    def plain_name(cls, value: str) -> str:
+        return " ".join("".join(c for c in value if c.isalpha() or c in " .'-").split())
 
     @field_validator("topic")
     @classmethod
@@ -98,6 +115,11 @@ class DebateRequest(BaseModel):
 
 class TurnRequest(BaseModel):
     text: str = Field(default="", max_length=6000)
+
+
+class VoiceRequest(BaseModel):
+    person: str
+    text: str = Field(min_length=1, max_length=700)
 
 
 class VoteRequest(BaseModel):

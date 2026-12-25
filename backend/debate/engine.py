@@ -14,10 +14,13 @@ from backend.agents import prompts
 from backend.agents.runtime import AgentError
 from backend.config import settings
 from backend.debate import scoring
-from backend.debate.flow import FlowSheet
+from backend.debate.flow import OTHER, FlowSheet
 from backend.debate.formats import FORMATS, Phase, Turn
+from backend.debate.people import PEOPLE, card, guest
 from backend.debate.parsing import citations, clean_speech, find_quote, unsourced_figures
-from backend.schemas import Analysis, Ballot, Brief, DebateRequest, FactCheck, StanceCheck
+from backend.schemas import (
+    Analysis, Ballot, Brief, DebateRequest, FactCheck, Farewell, Reaction, StanceCheck,
+)
 
 SPEECHES = {"constructive", "rebuttal", "closing"}
 
@@ -27,6 +30,10 @@ class Debate:
         self.id = uuid.uuid4().hex[:12]
         self.request = request
         self.format = FORMATS[request.format]
+        self.people = {"pro": PEOPLE[request.pro_person], "con": PEOPLE[request.con_person]}
+        if request.human:
+            self.people[request.human] = guest(request.your_name or "You")
+        self.names = {side: person["name"] for side, person in self.people.items()}
         self.runtime = runtime
         self.research = research
         self.created_at = time.time()
@@ -97,7 +104,7 @@ class Debate:
                 {"id": p.id, "title": p.title, "turns": len(p.turns)} for p in self.format.phases
             ],
             human=self.request.human,
-            styles={"pro": self.request.pro_style, "con": self.request.con_style},
+            people={side: card(person) for side, person in self.people.items()},
             rigor=self.request.rigor,
             model=settings.model.split("/", 1)[-1],
         )
@@ -174,6 +181,8 @@ class Debate:
             "turn_end", **record, points=points, citations=cited, fake_citations=fake,
             unsourced=loose, flow=self.flow.snapshot(), floor=scoring.floor_share(self.records),
         )
+        if turn.kind in ("constructive", "rebuttal"):
+            await self._react(turn_id, OTHER[side], text)
         if turn.kind in SPEECHES and self.request.rigor == "full" and self.evidence:
             await self._check_facts(turn_id, side, text)
         return text
@@ -183,13 +192,13 @@ class Debate:
 
     async def _speak(self, turn_id: str, turn: Turn, question: str) -> str:
         correction = ""
-        system = prompts.speaker_system(
-            turn.side, self.request.pro_style if turn.side == "pro" else self.request.con_style
-        )
+        me, them = self.people[turn.side], self.people[OTHER[turn.side]]
+        system = prompts.speaker_system(turn.side, me, them)
         checkable = turn.kind in SPEECHES and self.request.rigor == "full"
         for attempt in range(2):
             prompt = prompts.speaker_prompt(
                 motion=self.motion, brief=self.brief, side=turn.side, turn=turn,
+                them=them["name"],
                 evidence=self.evidence, transcript=self.transcript(),
                 open_points=self.flow.unanswered(turn.side), question=question, correction=correction,
             )
@@ -200,7 +209,7 @@ class Debate:
             ):
                 raw += piece
                 await self.emit("delta", id=turn_id, text=piece)
-            text = clean_speech(raw)
+            text = clean_speech(raw, me["name"])
             if not text:
                 correction = "Your last reply was empty. Give the speech."
                 continue
@@ -248,6 +257,23 @@ class Debate:
             self._count(side, status, sum(c["status"] == status for c in claims))
         await self.emit("check", id=turn_id, claims=claims, floor=scoring.floor_share(self.records))
 
+    async def _react(self, turn_id: str, side: str, speech: str) -> None:
+        """The line that slips out of the listener. Judges never see it."""
+        me = self.people[side]
+        if self.request.human == side:
+            return
+        try:
+            reaction = await self.runtime.structured(
+                "reaction", prompts.REACTION.format(**me, them=self.names[OTHER[side]]),
+                prompts.reaction_prompt(self.names[OTHER[side]], speech), Reaction,
+                max_tokens=90, temperature=0.8,
+            )
+        except AgentError:
+            return
+        line = clean_speech(reaction.line, me["name"]).strip('"“” ')
+        if line and len(line.split()) <= 16:
+            await self.emit("reaction", id=turn_id, side=side, mood=reaction.mood, line=line)
+
     # ---- people -------------------------------------------------------------
 
     async def _wait(self, turn_id: str, seconds: float) -> str:
@@ -273,10 +299,11 @@ class Debate:
         turn_id = f"t{len(self.turns) + 1}"
         await self.emit("turn_start", id=turn_id, phase=phase.id, side="floor", kind="floor",
                         title=turn.title, human=True)
+        seconds = settings.listening_seconds if self.request.voice else settings.floor_question_seconds
         await self.emit("await_human", id=turn_id, kind="floor", title=turn.title, side="floor",
-                        words=turn.words, question="", seconds=settings.floor_question_seconds, open_points=[])
+                        words=turn.words, question="", seconds=seconds, open_points=[])
         try:
-            text = (await self._wait(turn_id, settings.floor_question_seconds)).strip()
+            text = (await self._wait(turn_id, seconds)).strip()
         except asyncio.TimeoutError:
             text = ""
         human = bool(text)
@@ -303,7 +330,11 @@ class Debate:
     # ---- judging ------------------------------------------------------------
 
     def transcript(self, order: tuple[str, str] | None = None) -> str:
-        """The debate as text. `order` puts one side first within each round of speeches."""
+        """The debate as text, with names.
+
+        `order` gives the judges' version: one side first within each round, and
+        PRO and CON in place of names, so a name cannot sway a ballot.
+        """
         turns = self.turns
         if order:
             turns = []
@@ -312,14 +343,30 @@ class Debate:
                 if all(t["kind"] in SPEECHES for t in group):
                     group.sort(key=lambda t: order.index(t["side"]))
                 turns += group
-        name = {"pro": "PRO", "con": "CON", "floor": "AUDIENCE"}
+        name = {"floor": "AUDIENCE", **(prompts.NAME if order else {s: f"{n}, {prompts.NAME[s]}" for s, n in self.names.items()})}
         blocks = []
         for turn in turns:
             text = turn["text"]
             if turn["kind"] == "constructive":
                 text = self._number_points(turn["id"], text)
+            if order:
+                text = self._blind(text)
             blocks.append(f"{name[turn['side']]} ({turn['title'].lower()}):\n{text}")
         return "\n\n".join(blocks)
+
+    def _blind(self, text: str) -> str:
+        for side, person in self.people.items():
+            for known_as in (person["full"], person["name"]):
+                text = re.sub(rf"\b{re.escape(known_as)}\b", prompts.NAME[side], text)
+        return text
+
+    def _named(self, text: str) -> str:
+        """Puts the names back once the ballots are in."""
+        if self.request.human and self.names[self.request.human] == "You":
+            return text
+        for side, name in self.names.items():
+            text = re.sub(rf"\b(?:the )?{prompts.NAME[side]}(?: side| speaker)?\b", lambda _m, n=name: n, text)
+        return text
 
     def _number_points(self, turn_id: str, text: str) -> str:
         """Adds P1/C1 tags to headings so agents can refer to a point by number."""
@@ -362,11 +409,13 @@ class Debate:
             ballots.append(scoring.merge_orders(key, judge, *readings))
         decision = scoring.decide(ballots, self.records)
         for ballot in ballots:
+            ballot["reason"] = self._named(ballot["reason"])
             await self.emit("ballot", **ballot)
         await self.emit("status", text="Writing the decision")
         analysis = await self._analyse(decision)
         self.verdict = {**decision, "analysis": analysis}
         await self.emit("verdict", **self.verdict, records=self.records, flow=self.flow.snapshot())
+        await self._part(decision["winner"])
 
     async def _read(self, judge: dict, order: tuple[str, str], notes: str) -> dict:
         ballot = await self.runtime.structured(
@@ -377,6 +426,23 @@ class Debate:
         for word, side in (("first", order[0]), ("second", order[1])):
             reason = re.sub(rf"\b(?:the\s+)?{word}(?:\s+side|\s+speaker)\b", prompts.NAME[side], reason, flags=re.I)
         return {order[0]: ballot.first.model_dump(), order[1]: ballot.second.model_dump(), "reason": reason}
+
+    async def _part(self, winner: str) -> None:
+        """What they say to each other on the way out."""
+        fill = {f"{s}_{k}": self.people[s].get(k, "") for s in ("pro", "con") for k in ("full", "name", "prompt")}
+        try:
+            words = await self.runtime.structured(
+                "farewell", prompts.FAREWELL.format(**fill),
+                f"MOTION: {self.motion}\n{self.names[winner]} WON.\n\n{self.transcript()}", Farewell,
+                max_tokens=220, temperature=0.8,
+            )
+        except AgentError:
+            return
+        lines = {s: clean_speech(getattr(words, s), self.names[s]).strip('"“” ') for s in ("pro", "con")}
+        if self.request.human:
+            lines[self.request.human] = ""
+        if any(lines.values()):
+            await self.emit("farewell", **lines)
 
     async def _analyse(self, decision: dict) -> dict:
         winner = prompts.NAME[decision["winner"]]
@@ -389,11 +455,13 @@ class Debate:
             analysis = (
                 await self.runtime.structured(
                     "analyst", prompts.ANALYST,
-                    prompts.analyst_prompt(self.motion, self.transcript(), result), Analysis, max_tokens=1200,
+                    prompts.analyst_prompt(self.motion, self.transcript(), result, self.names), Analysis, max_tokens=1200,
                 )
             ).model_dump()
         except AgentError:
             analysis = Analysis(summary=result, decisive_issue="").model_dump()
+        for key in ("summary", "decisive_issue", "common_ground", "advice_pro", "advice_con"):
+            analysis[key] = self._named(analysis[key])
         # Keep only quotes that were really spoken, by the side they are pinned on.
         spoken = {s: "\n".join(t["text"] for t in self.turns if t["side"] == s) for s in ("pro", "con")}
         for key in ("strongest_pro", "weakest_pro", "strongest_con", "weakest_con"):
@@ -413,6 +481,7 @@ class Debate:
             "id": self.id, "motion": self.motion, "format": self.format.id, "format_name": self.format.name,
             "created_at": self.created_at, "status": self.status, "human": self.request.human,
             "winner": v.get("winner"), "score": v.get("score"), "votes": self.votes,
+            "names": self.names,
         }
 
 

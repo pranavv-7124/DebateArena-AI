@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { Dices, SlidersHorizontal } from "lucide-react"
+import { ChevronLeft, ChevronRight, Dices, SlidersHorizontal, Volume2 } from "lucide-react"
 import { api } from "../lib/api.js"
-import { remember } from "../lib/browser.js"
-import { FORMATS, MOTIONS, STYLES } from "../data/motions.js"
+import { remember, soundOn } from "../lib/browser.js"
+import { FORMATS, MOTIONS } from "../data/motions.js"
+import { PEOPLE, lower, personById } from "../lib/people.js"
+import { say, unlock, useModel as setVoiceModel } from "../lib/voice.js"
+import Face from "./Face.jsx"
 import TopBar from "./TopBar.jsx"
 
 export function Shape({ shape }) {
@@ -32,7 +35,7 @@ function Choice({ legend, options, value, onChange }) {
   )
 }
 
-/** Moves the dividing line towards the pointer, giving that side more room. */
+/** Moves the dividing line towards the pointer, and everyone's eyes with it. */
 function useDivide(ref) {
   const still = useReducedMotion()
   useEffect(() => {
@@ -45,7 +48,11 @@ function useDivide(ref) {
       frame = Math.abs(goal - now) > 0.04 ? requestAnimationFrame(draw) : 0
     }
     const aim = (value) => { goal = value; frame ||= requestAnimationFrame(draw) }
-    const move = (e) => aim(50 - (e.clientX / innerWidth - 0.5) * 26)
+    const move = (e) => {
+      aim(50 - (e.clientX / innerWidth - 0.5) * 20)
+      el.style.setProperty("--look-x", ((e.clientX / innerWidth - 0.5) * 2).toFixed(2))
+      el.style.setProperty("--look-y", ((e.clientY / innerHeight - 0.6) * 2).toFixed(2))
+    }
     const leave = () => aim(50)
     el.addEventListener("pointermove", move)
     el.addEventListener("pointerleave", leave)
@@ -63,7 +70,7 @@ export default function Home({ onEnter }) {
   const [pick, setPick] = useState(0)
   const [topic, setTopic] = useState("")
   const [options, setOptions] = useState(() => ({
-    format: "oxford", human: null, rigor: "full", research: true, pro_style: "analyst", con_style: "analyst", ...remember("options"),
+    format: "oxford", human: null, rigor: "full", research: true, pro_person: "arjun", con_person: "meera", your_name: "", ...remember("options"),
   }))
   const [more, setMore] = useState(false)
   const [health, setHealth] = useState(null)
@@ -71,7 +78,11 @@ export default function Home({ onEnter }) {
   const [error, setError] = useState("")
   useDivide(hero)
 
-  const check = () => api.health().then(setHealth).catch(() => setHealth({ ready: false, offline: true }))
+  const [speaker, setSpeaker] = useState(null)
+  const hush = useRef(false)
+  useEffect(() => () => { hush.current = true }, [])
+
+  const check = () => api.health().then((h) => { setHealth(h); setVoiceModel(Boolean(h.voice)) }).catch(() => setHealth({ ready: false, offline: true }))
   useEffect(() => { check() }, [])
   useEffect(() => {
     if (topic) return
@@ -89,6 +100,26 @@ export default function Home({ onEnter }) {
   const lines = topic ? known : idea
   const format = FORMATS.find((f) => f.id === options.format) ?? FORMATS[1]
 
+  const seat = (side, id) => {
+    const across = side === "pro" ? "con" : "pro"
+    // Choosing someone who is already standing opposite swaps the two of them.
+    set(options[`${across}_person`] === id
+      ? { [`${side}_person`]: id, [`${across}_person`]: options[`${side}_person`] }
+      : { [`${side}_person`]: id })
+  }
+  const next = (side, move) => {
+    const free = PEOPLE.filter((p) => p.id !== options[`${side === "pro" ? "con" : "pro"}_person`])
+    const at = free.findIndex((p) => p.id === options[`${side}_person`])
+    seat(side, free[(at + move + free.length) % free.length].id)
+  }
+  const hear = async (person) => {
+    if (speaker) return
+    unlock()
+    setSpeaker(person.id)
+    await say(person.id, person.hello, { stopped: () => hush.current, paused: () => false, speed: () => 1 })
+    if (!hush.current) setSpeaker(null)
+  }
+
   const shuffle = () => {
     const next = (pick + 1) % MOTIONS.length
     setPick(next)
@@ -97,10 +128,11 @@ export default function Home({ onEnter }) {
   const start = async (event) => {
     event.preventDefault()
     const motionText = topic.trim() || idea.motion
+    unlock()
     setError("")
     setBusy(true)
     try {
-      const { id } = await api.start({ topic: motionText, ...options })
+      const { id } = await api.start({ topic: motionText, ...options, voice: soundOn() })
       onEnter(id, motionText)
     } catch (problem) {
       setError(problem.message)
@@ -118,18 +150,33 @@ export default function Home({ onEnter }) {
       <section className="hero" ref={hero}>
         <div className="half pro" /><div className="half con" />
         <TopBar />
-        <h1 className="sr">DebateArena: two AI speakers argue your motion, a panel of judges decides</h1>
-        {["pro", "con"].map((side) => (
-          <div key={side} className={`corner ${side}`} aria-hidden="true">
-            <span className="giant">{side === "pro" ? "Pro" : "Con"}</span>
-            <AnimatePresence mode="wait">
-              <motion.p key={lines ? lines[side] : "own"} initial={{ opacity: 0, x: side === "pro" ? -26 : 26 }}
-                animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: side === "pro" ? -14 : 14 }} transition={{ duration: 0.32 }}>
-                {lines ? lines[side] : side === "pro" ? "One speaker defends your motion." : "The other takes it apart."}
-              </motion.p>
-            </AnimatePresence>
-          </div>
-        ))}
+        <h1 className="sr">DebateArena: two people argue your motion, a panel of judges decides</h1>
+        {["pro", "con"].map((side) => {
+          const you = options.human === side
+          const person = you ? { id: "you", name: options.your_name.trim() || "You", role: "Challenger" } : personById(options[`${side}_person`]) ?? PEOPLE[side === "pro" ? 0 : 1]
+          return (
+            <div key={side} className={`corner ${side}`}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div key={person.id} initial={{ opacity: 0, x: side === "pro" ? -60 : 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: side === "pro" ? -40 : 40 }} transition={{ duration: 0.24 }}>
+                  <span className="giant" style={{ "--letters": person.name.length }}>{person.name}</span>
+                </motion.div>
+              </AnimatePresence>
+              <p className="stand">
+                {!you && <button type="button" className="icon" onClick={() => next(side, -1)} aria-label={`Previous person ${side === "pro" ? "for" : "against"}`}><ChevronLeft size={22} /></button>}
+                <span>{person.role}, {side === "pro" ? "for" : "against"}</span>
+                {!you && <button type="button" className="icon" onClick={() => next(side, 1)} aria-label={`Next person ${side === "pro" ? "for" : "against"}`}><ChevronRight size={22} /></button>}
+              </p>
+              <AnimatePresence mode="wait">
+                {lines && <motion.p className="quip" key={lines[side]} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}>{lines[side]}</motion.p>}
+              </AnimatePresence>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div className="bust" key={person.id} initial={{ y: "70%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", stiffness: 170, damping: 21 }}>
+                  <Face who={person.id} mood={side === "pro" ? "amused" : "unmoved"} flip={side === "con"} talking={speaker === person.id} />
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          )
+        })}
 
         <form className="slab" onSubmit={start}>
           <label className="motion-field">
@@ -144,7 +191,12 @@ export default function Home({ onEnter }) {
 
           <div className="slab-row">
             <Choice legend="You are" value={options.human} onChange={(human) => set({ human })}
-              options={[[null, "Watching"], ["pro", "Arguing pro"], ["con", "Arguing con"]]} />
+              options={[[null, "Watching"], ["pro", "Arguing for"], ["con", "Arguing against"]]} />
+            {options.human && (
+              <label className="field your-name">Your name
+                <input value={options.your_name} maxLength={24} placeholder="You" onChange={(e) => set({ your_name: e.target.value })} />
+              </label>
+            )}
             <button type="button" className={`chip-button ${more ? "on" : ""}`} onClick={() => setMore(!more)} aria-expanded={more}>
               <SlidersHorizontal size={16} /> {format.name}
             </button>
@@ -160,13 +212,6 @@ export default function Home({ onEnter }) {
                       {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
                   </label>
-                  {["pro", "con"].map((side) => (
-                    <label className="field" key={side}>{side === "pro" ? "Pro" : "Con"} speaks like a
-                      <select value={options[`${side}_style`]} disabled={options.human === side} onChange={(e) => set({ [`${side}_style`]: e.target.value })}>
-                        {STYLES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                      </select>
-                    </label>
-                  ))}
                   <label className="field">Judging
                     <select value={options.rigor} onChange={(e) => set({ rigor: e.target.value })}>
                       <option value="full">Thorough: three judges, facts checked</option>
@@ -190,15 +235,40 @@ export default function Home({ onEnter }) {
             </p>
           )}
           <p className="aside">
-            <button type="button" className="link" onClick={() => onEnter("sample", MOTIONS[0].motion)}>Watch the sample debate</button>
-            {health?.ready && <span>Running on {health.model}</span>}
+            <button type="button" className="link" onClick={() => { unlock(); onEnter("sample", MOTIONS[0].motion) }}>Watch Arjun and Meera debate</button>
+            {health?.ready && <span>Running on {health.model}{health.voice ? "" : ", using your browser's voices"}</span>}
           </p>
         </form>
       </section>
 
+      <section className="cast">
+        <h2>Meet the speakers</h2>
+        <p className="lead">Everyone has their own temper, blind spots and voice. Put any two of them on stage.</p>
+        <ul>
+          {PEOPLE.map((person) => {
+            const side = ["pro", "con"].find((s) => options.human !== s && options[`${s}_person`] === person.id)
+            return (
+              <li key={person.id} className={side ?? ""}>
+                <button className="tile" onClick={() => hear(person)} aria-label={`Hear ${person.name}`}>
+                  <Face who={person.id} talking={speaker === person.id} mood={speaker === person.id ? "amused" : "unmoved"} />
+                  <span className="hear"><Volume2 size={17} /></span>
+                </button>
+                <h3>{person.full}</h3>
+                <p className="role">{person.age}, {lower(person.role)}, {person.city}</p>
+                <p>{person.bio}</p>
+                <div>
+                  <button className="chip-button pro" aria-pressed={side === "pro"} disabled={options.human === "pro"} onClick={() => seat("pro", person.id)}>For</button>
+                  <button className="chip-button con" aria-pressed={side === "con"} disabled={options.human === "con"} onClick={() => seat("con", person.id)}>Against</button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
       <section className="patterns">
         <h2>Six ways to argue</h2>
-        <p className="lead">Each block is a turn: <b className="ink-pro">pro</b>, <b className="ink-con">con</b> or <b>the audience</b>.</p>
+        <p className="lead">Each block is a turn: <b className="ink-pro">for</b>, <b className="ink-con">against</b> or <b>the audience</b>.</p>
         <ul>
           {FORMATS.map((f) => (
             <li key={f.id}>
@@ -215,8 +285,8 @@ export default function Home({ onEnter }) {
       <section className="fair">
         <h2>Why you can trust the result</h2>
         <dl>
-          <div><dt>Sources come first</dt><dd>Both sides argue from the same numbered passages. A citation to a source that does not exist, or a figure found in none of them, is marked on the page.</dd></div>
-          <div><dt>Judges read it twice</dt><dd>AI judges tend to favour whoever they read first. Each one reads pro first, then con first, and the scores are averaged.</dd></div>
+          <div><dt>Sources come first</dt><dd>Both people argue from the same numbered passages. A citation to a source that does not exist, or a figure found in none of them, is marked on the page.</dd></div>
+          <div><dt>Judges read it twice, without names</dt><dd>AI judges tend to favour whoever they read first. Each one reads the debate in both orders with the names removed, and the scores are averaged.</dd></div>
           <div><dt>Quotes must be real</dt><dd>When a judge quotes a speaker, the sentence is looked up in the transcript. If nobody said it, it is thrown away.</dd></div>
           <div><dt>Silence is recorded</dt><dd>The flow sheet follows every point. If one side never answers an argument, everyone can see it, and it costs them.</dd></div>
         </dl>

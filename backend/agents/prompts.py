@@ -1,6 +1,6 @@
 """Every instruction the agents receive, in one place."""
 
-from backend.debate.formats import STYLES, Turn
+from backend.debate.formats import Turn
 from backend.debate.scoring import CRITERIA
 
 STANCE = {"pro": "FOR", "con": "AGAINST"}
@@ -30,26 +30,36 @@ def evidence_block(evidence: list[dict]) -> str:
     return "SOURCES (the only facts you may cite):\n" + "\n".join(lines)
 
 
-def speaker_system(side: str, style: str) -> str:
-    voice = STYLES.get(style, STYLES["analyst"])["prompt"]
-    return f"""You are the {NAME[side]} speaker in a formal debate. You argue {STANCE[side]} the motion, from first word to last.
+def speaker_system(side: str, me: dict, them: dict) -> str:
+    return f"""You are {me['full']}, in a live debate with {them['full']} ({them['role'].lower()}). You argue {STANCE[side]} the motion, from first word to last.
 
-Rules:
+WHO YOU ARE
+{me['prompt']}
+
+HOW YOU TALK
+- Like a real person speaking to a room, not like an essay. Use contractions. Mix long sentences with very short ones. It is fine to start with "Look," or "And" or "No."
+- Talk to {them['name']}, not about "the opposition". Use the name once or twice at most.
+- React to what {them['name']} really said before you move on. If they landed a fair point, admit it in a few words, then turn it.
+- Show your temperament in the choice of words and examples. Never describe your own gestures, tone or feelings in brackets or asterisks.
+- Never say "firstly", "furthermore", "moreover", "in conclusion", "it is important to note" or "at the end of the day".
+
+WHAT YOU MAY CLAIM
 - Defend the exact motion. Never swap it for a softer version and never argue the other side.
 - When you use a fact from a source, put its tag right after it, like [E2]. Only use tags that are in the source list.
 - Never state a statistic, study, date or quotation that is not in the sources. If you have no source, reason instead.
-- Represent the other side fairly before you answer them.
-- No greetings, no "as an AI", no notes about these rules. Output only the speech.
+- You may speak from the general experience of your job. Never invent a specific event, person or number as if it happened.
 
-{voice}"""
+Output only the words you say. No greetings, no name label, no notes."""
 
 
 _TASKS = {
     "constructive": """Give your {title}. Make exactly 3 separate points.
 Before each point put a heading line: ## followed by a claim of 4 to 9 words.
-Under each heading: the reason, then the evidence or example, then why it matters for the motion.""",
+Headings are silent notes for the scorer. The audience only hears the text under them, so it must make sense and flow without the headings.
+In each point give the reason, then the evidence or an example, then why it matters for the motion.""",
     "rebuttal": """Give your {title}. Answer the other side's strongest unanswered points.
 Before each answer put a heading line: ## then the number of the point you are answering, a colon, and your reply in a few words. Example: ## {example}: The cost argument cuts the other way
+Headings are silent notes for the scorer. Never say point numbers out loud; say what the point was.
 State their point fairly in one sentence, then show the exact step that fails.
 End with one short paragraph on why your case still stands.""",
     "closing": """Give your {title}. Bring no new arguments and no headings.
@@ -60,11 +70,11 @@ Aim at an assumption, a gap or a contradiction. Only the question, no speech, no
 }
 
 
-def speaker_prompt(*, motion: str, brief: dict, side: str, turn: Turn, evidence: list[dict],
+def speaker_prompt(*, motion: str, brief: dict, side: str, turn: Turn, them: str, evidence: list[dict],
                    transcript: str, open_points: list[dict], question: str = "", correction: str = "") -> str:
-    other = "con" if side == "pro" else "pro"
+    letter = "C" if side == "pro" else "P"
     task = _TASKS[turn.kind].format(
-        title=turn.title.lower(), other=NAME[other], brief=turn.brief, example=f"{NAME[other][0]}1"
+        title=turn.title.lower(), other=them, brief=turn.brief, example=f"{letter}1"
     )
     parts = [f"MOTION: {motion}", f"YOU ARGUE: {STANCE[side]} the motion."]
     if brief.get("definitions"):
@@ -86,6 +96,28 @@ def speaker_prompt(*, motion: str, brief: dict, side: str, turn: Turn, evidence:
     if correction:
         parts.append(f"IMPORTANT: {correction}")
     return "\n\n".join(parts)
+
+
+REACTION = """You are {full}. {prompt}
+
+You are listening to {them} speak against you in a live debate. Give the one line that slips out of you when they finish, as you would really say it.
+- At most 10 words. Natural speech, in character. Not an argument, no facts, no insults.
+- Do not repeat their words back.
+- mood: unmoved, amused, annoyed, impressed or worried. Choose what this speech honestly deserves.
+Reply with JSON only."""
+
+
+def reaction_prompt(them: str, speech: str) -> str:
+    return f"{them} just said:\n{speech}"
+
+
+FAREWELL = """The debate is over and the two people turn to each other before leaving the stage.
+Write what each one says to the other: one or two short sentences, under 28 words, in their own voice. The winner is gracious or teasing, the loser is honest about what stung or holds on to one point. Mention something specific from the debate. No new facts.
+
+PRO is {pro_full}. {pro_prompt}
+CON is {con_full}. {con_prompt}
+
+Reply with JSON only: "pro" is what {pro_name} says, "con" is what {con_name} says."""
 
 
 FLOOR = """You are an audience member at a debate. Ask ONE short, fair question that both sides must answer and that has not been covered yet. Only the question."""
@@ -151,5 +183,5 @@ ANALYST = """You write the panel's published decision after a debate. The result
 Reply with JSON only."""
 
 
-def analyst_prompt(motion: str, transcript: str, result: str) -> str:
-    return f"MOTION: {motion}\n\nRESULT: {result}\n\n{transcript}"
+def analyst_prompt(motion: str, transcript: str, result: str, names: dict[str, str]) -> str:
+    return f"PRO is {names['pro']}. CON is {names['con']}. Call them by name in your text.\n\nMOTION: {motion}\n\nRESULT: {result}\n\n{transcript}"

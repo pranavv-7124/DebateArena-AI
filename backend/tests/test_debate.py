@@ -153,6 +153,36 @@ async def test_stopping_frees_the_slot(client):
     assert debate.status == "stopped" and debate.events[-1]["type"] == "error"
 
 
+async def test_two_people_speak_react_and_part(client):
+    _, events = await run(client, format="quickfire", pro_person="tara", con_person="vikram")
+    assert [of(events, "setup")[0]["people"][s]["name"] for s in ("pro", "con")] == ["Tara", "Vikram"]
+    reactions = of(events, "reaction")
+    assert [r["side"] for r in reactions] == ["con", "pro", "con", "pro"]
+    assert of(events, "farewell")[0]["con"].startswith("And you nearly")
+    system = next(c["messages"][0]["content"] for c in fake_ollama.seen if "You argue FOR" in c["messages"][0]["content"])
+    assert "Tara Nair" in system and "Vikram Shetty" in system
+
+
+async def test_judges_never_see_names(client):
+    speech = "Tara, that is a lovely story, but Tara Nair has not said who pays for any of it."
+    _, events = await run(client, on_wait=lambda e: speech, format="quickfire", pro_person="tara", human="con", your_name="Rohan 7<b>")
+    assert of(events, "setup")[0]["people"]["con"]["name"] == "Rohan b"
+    judged = [c["messages"][-1]["content"] for c in fake_ollama.seen if "debate panel" in c["messages"][0]["content"]]
+    assert judged and not any("Tara" in text or "Rohan" in text for text in judged)
+    assert "Tara let it go" in of(events, "ballot")[0]["reason"]
+    assert not any(r["side"] == "con" for r in of(events, "reaction"))
+
+
+async def test_the_cast_and_the_voice_route(client, monkeypatch):
+    same = {"topic": "A fair motion", "pro_person": "tara", "con_person": "tara"}
+    assert (await client.post("/api/debates", json=same)).status_code == 422
+    monkeypatch.setattr(main.voice, "available", lambda: True)
+    monkeypatch.setattr(main.voice, "say", lambda person, text: f"{person}:{text}".encode())
+    reply = await client.post("/api/voice", json={"person": "meera", "text": "Hello."})
+    assert reply.content == b"meera:Hello." and reply.headers["content-type"] == "audio/wav"
+    assert (await client.post("/api/voice", json={"person": "nobody", "text": "Hi"})).status_code == 404
+
+
 async def test_bad_input_is_refused(client):
     assert (await client.post("/api/debates", json={"topic": "   a   "})).status_code == 422
     assert (await client.post("/api/debates", json={"topic": "A fair motion", "format": "nope"})).status_code == 422

@@ -4,7 +4,6 @@ import Home from "./components/Home.jsx"
 import Arena from "./components/Arena.jsx"
 import History from "./components/History.jsx"
 import Curtain from "./components/Curtain.jsx"
-import { stopReading } from "./lib/browser.js"
 
 const route = () => {
   const [, page, id] = window.location.hash.split("/")
@@ -17,7 +16,6 @@ export default function App() {
 
   useEffect(() => {
     const change = () => {
-      stopReading()
       setAt(route())
       window.scrollTo(0, 0)
     }

@@ -8,15 +8,17 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.agents.runtime import AdkRuntime
 from backend.config import ROOT, settings
 from backend.debate.engine import Debate
-from backend.debate.formats import FORMATS, STYLES
+from backend import voice
+from backend.debate.formats import FORMATS
+from backend.debate.people import PEOPLE, card, voice_of
 from backend.research.wikipedia import gather_evidence
-from backend.schemas import DebateRequest, TurnRequest, VoteRequest
+from backend.schemas import DebateRequest, TurnRequest, VoiceRequest, VoteRequest
 from backend.store import Store
 
 DIST = ROOT / "frontend" / "dist"
@@ -44,6 +46,10 @@ app.add_middleware(
 @app.get("/api/health")
 async def health() -> dict:
     """Says whether a debate would work right now, and what to do if not."""
+    return {**await _model_status(), "voice": voice.available()}
+
+
+async def _model_status() -> dict:
     name = settings.model.split("/", 1)[-1]
     if not settings.model.startswith("ollama"):
         return {"ready": True, "model": name, "message": ""}
@@ -60,6 +66,16 @@ async def health() -> dict:
     return {"ready": True, "model": name, "message": ""}
 
 
+@app.post("/api/voice")
+async def speech(body: VoiceRequest) -> Response:
+    if voice_of(body.person) is None:
+        raise HTTPException(404, "Nobody by that name has a voice.")
+    if not voice.available():
+        raise HTTPException(503, "The voices are not installed. Run: python -m backend.voice")
+    sound = await asyncio.to_thread(voice.say, body.person, body.text)
+    return Response(sound, media_type="audio/wav")
+
+
 @app.get("/api/formats")
 async def formats() -> dict:
     return {
@@ -70,7 +86,7 @@ async def formats() -> dict:
             }
             for f in FORMATS.values()
         ],
-        "styles": [{"id": k, "name": s["name"]} for k, s in STYLES.items()],
+        "people": [{**card(p), "bio": p["bio"]} for p in PEOPLE.values()],
     }
 
 
@@ -88,8 +104,10 @@ async def _run_and_save(debate: Debate) -> None:
 async def start(request: DebateRequest) -> dict:
     if request.format not in FORMATS:
         raise HTTPException(422, "Unknown debate format.")
-    if request.pro_style not in STYLES or request.con_style not in STYLES:
-        raise HTTPException(422, "Unknown speaking style.")
+    if request.pro_person not in PEOPLE or request.con_person not in PEOPLE:
+        raise HTTPException(422, "That person is not in the cast.")
+    if request.pro_person == request.con_person and not request.human:
+        raise HTTPException(422, "Pick two different people.")
     if sum(d.status == "running" for d in live.values()) >= settings.max_running:
         raise HTTPException(429, "Another debate is still running. Let it finish or stop it first.")
     debate = Debate(request, AdkRuntime(), gather_evidence)
