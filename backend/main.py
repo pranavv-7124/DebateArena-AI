@@ -50,20 +50,39 @@ async def health() -> dict:
 
 
 async def _model_status() -> dict:
-    name = settings.model.split("/", 1)[-1]
-    if not settings.model.startswith("ollama"):
-        return {"ready": True, "model": name, "message": ""}
+    """Every model that could run a debate now, and which one is used by default."""
+    models, problem, slow = [], "", False
+    if settings.gemini_ready:
+        models.append({"id": f"gemini/{settings.gemini_model}", "name": f"Gemini ({settings.gemini_model})"})
     try:
         async with httpx.AsyncClient(timeout=3) as client:
-            reply = await client.get(f"{settings.ollama_host}/api/tags")
-            reply.raise_for_status()
-        installed = {m["name"] for m in reply.json().get("models", [])}
+            tags = await client.get(f"{settings.ollama_host}/api/tags")
+            tags.raise_for_status()
+            loaded = await client.get(f"{settings.ollama_host}/api/ps")
+        for item in tags.json().get("models", []):
+            if "completion" in item.get("capabilities", ["completion"]):
+                models.append({"id": f"ollama_chat/{item['name']}", "name": item["name"]})
+        running = loaded.json().get("models", []) if loaded.status_code == 200 else []
+        slow = any(m.get("size_vram") == 0 for m in running)
     except (httpx.HTTPError, ValueError, KeyError):
-        return {"ready": False, "model": name, "message": "Ollama is not running. Start it to hold live debates."}
-    wanted = name if ":" in name else f"{name}:latest"
-    if wanted not in installed:
-        return {"ready": False, "model": name, "message": f"Model missing. Run: ollama pull {name}"}
-    return {"ready": True, "model": name, "message": ""}
+        problem = "Ollama is not running. Start it to hold live debates."
+
+    ids = [m["id"] for m in models]
+    default = settings.model
+    if default.startswith("ollama"):
+        name = default.split("/", 1)[-1]
+        default = f"ollama_chat/{name if ':' in name else name + ':latest'}"
+        problem = problem or f"Model missing. Run: ollama pull {name}"
+    elif default not in ids:
+        models.insert(0, {"id": default, "name": default.split("/", 1)[-1]})
+        ids.insert(0, default)
+    if default not in ids and ids:
+        default = ids[0]
+    ready = default in ids
+    return {
+        "ready": ready, "model": default.split("/", 1)[-1], "default": default, "models": models,
+        "slow": slow, "message": "" if ready else problem,
+    }
 
 
 @app.post("/api/voice")
@@ -108,9 +127,11 @@ async def start(request: DebateRequest) -> dict:
         raise HTTPException(422, "That person is not in the cast.")
     if request.pro_person == request.con_person and not request.human:
         raise HTTPException(422, "Pick two different people.")
+    if request.model and request.model not in {m["id"] for m in (await _model_status())["models"]}:
+        raise HTTPException(422, "That model is not available any more. Pick another one.")
     if sum(d.status == "running" for d in live.values()) >= settings.max_running:
         raise HTTPException(429, "Another debate is still running. Let it finish or stop it first.")
-    debate = Debate(request, AdkRuntime(), gather_evidence)
+    debate = Debate(request, AdkRuntime(request.model), gather_evidence)
     live[debate.id] = debate
     debate.task = asyncio.create_task(_run_and_save(debate))
     return {"id": debate.id}

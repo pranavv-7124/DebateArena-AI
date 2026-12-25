@@ -1,4 +1,4 @@
-"""Full debates through the real API, ADK and LiteLLM, against a scripted Ollama."""
+"""Full debates through the real API and ADK, against a scripted Ollama."""
 
 import asyncio
 import os
@@ -101,13 +101,43 @@ async def test_invented_quotes_and_rulings_are_thrown_away(client):
     assert [f["name"] for f in analysis["fallacies"]] == ["Hasty generalisation"]
 
 
-async def test_unsourced_figure_and_flow_reach_the_screen(client):
+async def test_invented_figures_are_cut_from_agents_and_flagged_for_people(client):
     _, events = await run(client, format="quickfire")
     con_opening = of(events, "turn_end")[1]
-    assert con_opening["unsourced"][0]["figures"] == ["87"]
-    flow = {t["id"]: t["status"] for t in of(events, "verdict")[0]["flow"]}
-    assert flow == {"P1": "answered", "P2": "answered", "P3": "dropped",
-                    "C1": "answered", "C2": "answered", "C3": "dropped"}
+    assert "87" not in con_opening["text"] and "Small shops pay" in con_opening["text"]
+    mine = "I am against it, because 63% of all bakeries would close within a year of this rule."
+    _, events = await run(client, on_wait=lambda e: mine, format="quickfire", human="con")
+    assert next(e for e in of(events, "turn_end") if e["human"])["unsourced"][0]["figures"] == ["63"]
+
+
+async def test_each_reply_is_tied_to_the_point_it_answers(client):
+    _, events = await run(client, format="quickfire")
+    assert [p["ref"] for p in of(events, "turn_end")[2]["points"]] == ["C1", "C2"]
+    heading = of(events, "turn_end")[2]["text"].splitlines()[0]
+    assert heading == "## C1: Someone is missing from that sum"
+    assert "HOLE" not in "".join(e["text"] for e in of(events, "delta"))
+    assert sorted(t["status"] for t in of(events, "verdict")[0]["flow"]) == ["answered"] * 4 + ["dropped"] * 2
+
+
+async def test_a_model_stuck_in_a_loop_does_not_end_the_debate(client, monkeypatch):
+    reply_for = fake_ollama.reply_for
+
+    def stuck(body):
+        system = body["messages"][0]["content"]
+        if "neutral moderator" in system or "prepares three" in body["messages"][-1]["content"]:
+            raise fake_ollama.Stuck
+        return reply_for(body) if "Point to make" not in body["messages"][-1]["content"] else "I will say it plainly tonight. This one is worth arguing about, and I am glad to be the person who starts it off here."
+
+    monkeypatch.setattr(fake_ollama, "reply_for", stuck)
+    _, events = await run(client, format="quickfire", rigor="fast")
+    assert events[-1]["type"] == "done" and of(events, "brief")[0]["motion"] == "Should we have a four-day week"
+
+
+async def test_models_are_listed_and_checked(client):
+    health = (await client.get("/api/health")).json()
+    assert health["ready"] and health["default"] == "ollama_chat/gemma3:4b" and health["slow"]
+    reply = await client.post("/api/debates", json={"topic": "A fair motion", "model": "ollama_chat/none"})
+    assert reply.status_code == 422
 
 
 async def test_a_speech_that_changes_sides_is_redone(client):
@@ -159,15 +189,15 @@ async def test_two_people_speak_react_and_part(client):
     reactions = of(events, "reaction")
     assert [r["side"] for r in reactions] == ["con", "pro", "con", "pro"]
     assert of(events, "farewell")[0]["con"].startswith("And you nearly")
-    system = next(c["messages"][0]["content"] for c in fake_ollama.seen if "You argue FOR" in c["messages"][0]["content"])
-    assert "Tara Nair" in system and "Vikram Shetty" in system
+    system = next(c["messages"][-1]["content"] for c in fake_ollama.seen if "is FOR: wants" in c["messages"][-1]["content"])
+    assert "TARA is FOR" in system and "VIKRAM is AGAINST" in system
 
 
 async def test_judges_never_see_names(client):
     speech = "Tara, that is a lovely story, but Tara Nair has not said who pays for any of it."
     _, events = await run(client, on_wait=lambda e: speech, format="quickfire", pro_person="tara", human="con", your_name="Rohan 7<b>")
     assert of(events, "setup")[0]["people"]["con"]["name"] == "Rohan b"
-    judged = [c["messages"][-1]["content"] for c in fake_ollama.seen if "debate panel" in c["messages"][0]["content"]]
+    judged = [c["messages"][-1]["content"] for c in fake_ollama.seen if "You are a debate judge" in c["messages"][0]["content"]]
     assert judged and not any("Tara" in text or "Rohan" in text for text in judged)
     assert "Tara let it go" in of(events, "ballot")[0]["reason"]
     assert not any(r["side"] == "con" for r in of(events, "reaction"))

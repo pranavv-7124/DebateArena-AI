@@ -13,7 +13,7 @@ import json
 from backend.config import ROOT
 from backend.debate.engine import Debate
 from backend.schemas import (
-    Analysis, Ballot, Brief, DebateRequest, FactCheck, Farewell, Reaction, StanceCheck,
+    Analysis, Ballot, Brief, DebateRequest, FactCheck, Farewell, Reaction,
 )
 
 OUT = ROOT / "frontend" / "src" / "data" / "sample.json"
@@ -145,13 +145,17 @@ ANALYSIS = Analysis(
 )
 
 
+class ScriptedDebate(Debate):
+    """The normal engine, with the speeches read from the page instead of generated."""
+
+    async def _speak(self, turn_id, turn, question):
+        return SPEECHES[(turn.kind, turn.side)]
+
+
 class ScriptedRuntime:
     async def stream(self, name, system, prompt, **_):
-        if name == "audience":
-            yield QUESTION
-            return
-        side, kind = name.split("_", 1)
-        yield SPEECHES[(kind, side)]
+        assert name == "audience"
+        yield QUESTION
 
     async def structured(self, name, system, prompt, schema, **_):
         if schema is Brief:
@@ -165,9 +169,6 @@ class ScriptedRuntime:
                 key_question="Can a school do its job with no teachers in it?",
                 pro_queries=["tutoring software"], con_queries=["learning loss"],
             )
-        if schema is StanceCheck:
-            return StanceCheck(stance="for" if "SPEECH:\n" + SPEECHES[("constructive", "pro")][:20] in prompt
-                               or any(SPEECHES[(k, "pro")] in prompt for k in ("rebuttal", "closing")) else "against")
         if schema is FactCheck:
             found = next(v for k, v in CHECKS.items() if k in prompt)
             return FactCheck(claims=[dict(quote=q, status=s, evidence_id=e, note=n) for q, s, e, n in found])
@@ -192,7 +193,7 @@ async def main() -> None:
 
     from backend.config import settings
     object.__setattr__(settings, "floor_question_seconds", 0.01)
-    debate = Debate(DebateRequest(topic="Should AI replace teachers?", format="oxford"), ScriptedRuntime(), research)
+    debate = ScriptedDebate(DebateRequest(topic="Should AI replace teachers?", format="oxford"), ScriptedRuntime(), research)
     debate.id = "sample"
     await debate.run()
     log = debate.log()

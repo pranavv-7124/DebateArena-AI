@@ -47,16 +47,18 @@ Small local models drift, invent statistics and favour whoever they read first. 
 
 | Problem | What DebateArena does |
 |---|---|
-| Invented facts | Passages are retrieved from Wikipedia, ranked with BM25 and numbered before anyone speaks. Citations to sources that do not exist, and figures found in no source, are flagged by code. |
+| Vague, generic speeches | Each person first jots down three points, each tied to a source and to someone it affects. Then they speak on one point at a time, imitating worked examples of good debating. |
+| Rebuttals that miss the point | The engine picks the opposing argument and quotes it. The speaker must name the hole in it before saying a word of the reply. |
+| Dodged questions | The speaker commits to a decision first, then explains it and what it costs. |
+| Invented facts | Passages are retrieved from Wikipedia, ranked with BM25 and numbered before anyone speaks. A sentence with a statistic found in no source is cut, even when it is written in words ("sixty percent"). |
+| Misplaced sources | A source tag is moved to the sentence that uses the source, or removed if none does. |
 | Overstated evidence | A fact-checker compares each speech with the passages. A ruling only counts if it names a real source and a sentence that was really spoken. |
-| Switching sides | Each main speech is checked for its stance. If it drifted, it is rewritten once with a correction. |
-| Talking past each other | Every speaker sees the whole debate and the list of opposing points it has not answered yet. |
+| Switching sides | Openings, answers and closings are checked for their stance. If one drifted, it is said again. |
 | Judges favouring the first speaker | Every judge reads the debate twice, once with each side first. Scores are averaged, and a judge who flips is marked as unreliable. |
 | Judges swayed by who is speaking | Names are removed from the transcript the judges read, and put back only after the ballots are in. |
-| One judge's blind spots | A panel of three weighs logic, evidence and clash differently. The majority wins. |
 | Invented quotes in the verdict | Each quote is matched to the transcript and removed if nobody said it. |
 | Scores that do not add up | The winner, deductions and confidence are calculated in code. In a dead heat, the side proposing the motion loses, as in real debating. |
-| Long debates cut off silently | The context window is set explicitly, because Ollama's default can drop the start of a long prompt without warning. |
+| A model that gets stuck | Every step has a second try and a plain fallback, so one bad reply does not end the debate. |
 
 These reduce errors; they do not remove them. A "confirmed" mark means a retrieved passage agrees, not that the claim is beyond doubt.
 
@@ -87,7 +89,7 @@ The engine records a debate as a list of events. The live screen, the replay and
 
 | Part | Built with |
 |---|---|
-| Agents | Google ADK, LiteLLM, Gemma 3 through Ollama (or any hosted model) |
+| Agents | Google ADK, Gemma 3 through Ollama, or Gemini |
 | Voices | Kokoro through ONNX Runtime, with the browser's voices as a fallback |
 | Engine and API | Python, FastAPI, Pydantic, SQLite |
 | Interface | React, Vite, Framer Motion |
@@ -95,7 +97,7 @@ The engine records a debate as a list of events. The live screen, the replay and
 ```text
 backend/
   agents/      running agents, and every prompt in one file
-  debate/      engine, cast, formats, flow sheet, parsing, scoring
+  debate/      engine, cast, formats, flow sheet, repair, scoring
   research/    Wikipedia search and passage ranking
   tests/       full debates through ADK against a scripted Ollama
 frontend/src/
@@ -115,6 +117,6 @@ python start.py
 
 The first start builds the interface and downloads the voices (about 200 MB), then opens `http://127.0.0.1:8000`. Add `--no-voice` to skip the download. Without Ollama you can still watch the built-in sample, which was written by hand from real sources.
 
-To use a hosted model, or a stronger one just for the judges, copy `.env.example` to `.env`. A thorough debate makes many model calls, so on a slower computer choose **Fast** judging or the **Quickfire** format.
+Any model installed in Ollama can be picked on the home page. For stronger debaters that are quick on any computer, put a Gemini API key in `.env` (see `.env.example`) and Gemini joins the list. Without a graphics card, choose **Quickfire** with **Fast** judging for local models.
 
 Run the tests with `python -m pytest` and, in `frontend`, `npm test`.

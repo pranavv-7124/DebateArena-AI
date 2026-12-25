@@ -26,4 +26,4 @@ def card(person: dict) -> dict:
 
 
 def guest(name: str) -> dict:
-    return {"id": "you", "name": name, "full": name, "role": "Challenger", "city": ""}
+    return {"id": "you", "name": name, "full": name, "role": "Challenger", "city": "", "age": 0, "manner": "a guest at the table"}

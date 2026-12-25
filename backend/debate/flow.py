@@ -9,6 +9,7 @@ LETTER = {"pro": "P", "con": "C"}
 class FlowSheet:
     def __init__(self) -> None:
         self.threads: list[dict] = []
+        self.words: dict[str, str] = {}  # what was said for each point
 
     def _find(self, ref: str | None) -> dict | None:
         return next((t for t in self.threads if t["id"] == ref), None)
@@ -34,6 +35,7 @@ class FlowSheet:
                     "status": "open",
                 }
                 self.threads.append(thread)
+                self.words[thread["id"]] = point["body"]
                 entry.update(ref=thread["id"], role="new")
             elif target:
                 role = "answer" if target["side"] != side else "defence"
@@ -68,6 +70,13 @@ class FlowSheet:
     def unanswered(self, side: str) -> list[dict]:
         """Opposing points this side still has to deal with."""
         return [t for t in self.threads if t["side"] == OTHER[side] and t["status"] in ("open", "defended")]
+
+    def targets(self, side: str, count: int = 2) -> list[dict]:
+        """The points this side should answer next: unanswered first, best supported first."""
+        theirs = [t for t in self.threads if t["side"] == OTHER[side]]
+        rank = {"open": 0, "defended": 1, "answered": 2, "dropped": 0}
+        theirs.sort(key=lambda t: (rank[t["status"]], "[E" not in self.words.get(t["id"], "")))
+        return theirs[:count]
 
     def snapshot(self) -> list[dict]:
         return [{**t, "replies": [dict(r) for r in t["replies"]]} for t in self.threads]

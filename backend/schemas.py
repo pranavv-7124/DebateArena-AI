@@ -21,6 +21,17 @@ class Brief(BaseModel):
     con_queries: list[str] = Field(default_factory=list)
 
 
+class CasePoint(BaseModel):
+    claim: str
+    why: str
+    source: str = "none"
+    person: str = ""
+
+
+class Case(BaseModel):
+    points: list[CasePoint] = Field(min_length=2, max_length=3)
+
+
 class StanceCheck(BaseModel):
     stance: Literal["for", "against", "unclear"]
 
@@ -97,6 +108,7 @@ class DebateRequest(BaseModel):
     con_person: str = "meera"
     your_name: str = Field(default="", max_length=24)
     voice: bool = False
+    model: str = Field(default="", max_length=80)
     research: bool = True
 
     @field_validator("your_name")

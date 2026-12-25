@@ -98,6 +98,9 @@ export default function Home({ onEnter }) {
   const idea = MOTIONS[pick]
   const known = MOTIONS.find((m) => m.motion === topic)
   const lines = topic ? known : idea
+  const models = health?.models ?? []
+  const running = models.find((m) => m.id === options.model) ?? models.find((m) => m.id === health?.default)
+  const slow = health?.slow && running && !running.id.startsWith("gemini")
   const format = FORMATS.find((f) => f.id === options.format) ?? FORMATS[1]
 
   const seat = (side, id) => {
@@ -132,7 +135,7 @@ export default function Home({ onEnter }) {
     setError("")
     setBusy(true)
     try {
-      const { id } = await api.start({ topic: motionText, ...options, voice: soundOn() })
+      const { id } = await api.start({ topic: motionText, ...options, model: models.some((m) => m.id === options.model) ? options.model : health.default ?? "", voice: soundOn() })
       onEnter(id, motionText)
     } catch (problem) {
       setError(problem.message)
@@ -212,6 +215,13 @@ export default function Home({ onEnter }) {
                       {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
                     </select>
                   </label>
+                  {models.length > 1 && (
+                    <label className="field">Model
+                      <select value={running?.id} onChange={(e) => set({ model: e.target.value })}>
+                        {models.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="field">Judging
                     <select value={options.rigor} onChange={(e) => set({ rigor: e.target.value })}>
                       <option value="full">Thorough: three judges, facts checked</option>
@@ -234,9 +244,15 @@ export default function Home({ onEnter }) {
               {!health.offline && <button type="button" className="link" onClick={check}>Check again</button>}
             </p>
           )}
+          {health?.ready && slow && options.rigor === "full" && (
+            <p className="notice">
+              {running.name} is running without a graphics card, so a thorough debate takes a while.{" "}
+              <button type="button" className="link" onClick={() => set({ rigor: "fast", format: "quickfire" })}>Use Quickfire with fast judging</button>
+            </p>
+          )}
           <p className="aside">
             <button type="button" className="link" onClick={() => { unlock(); onEnter("sample", MOTIONS[0].motion) }}>Watch Arjun and Meera debate</button>
-            {health?.ready && <span>Running on {health.model}{health.voice ? "" : ", using your browser's voices"}</span>}
+            {health?.ready && <span>Running on {running?.name ?? health.model}{health.voice ? "" : ", using your browser's voices"}</span>}
           </p>
         </form>
       </section>

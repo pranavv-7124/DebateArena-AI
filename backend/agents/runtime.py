@@ -1,6 +1,7 @@
 """Runs agents through Google ADK: streamed speech, or validated JSON."""
 
 import json
+import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -8,13 +9,16 @@ from typing import TypeVar
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.run_config import RunConfig, StreamingMode
-from google.adk.models.lite_llm import LiteLlm
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, GenerateContentConfig, Part
 from pydantic import BaseModel, ValidationError
 
+from backend.agents.ollama import OllamaLlm
 from backend.config import settings
+
+# ADK warns on every call that a local model reports no token usage.
+logging.getLogger("google_adk.google.adk.telemetry._metrics").setLevel(logging.ERROR)
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -22,30 +26,36 @@ T = TypeVar("T", bound=BaseModel)
 class AgentError(RuntimeError):
     """A failure worth showing to the person, with something they can do about it."""
 
-    def __init__(self, message: str, hint: str = "") -> None:
+    def __init__(self, message: str, hint: str = "", unreadable: bool = False) -> None:
         super().__init__(message)
         self.hint = hint
+        self.unreadable = unreadable  # the model answered, but not in a usable form
 
 
-def _model(name: str) -> LiteLlm:
-    if name.startswith("ollama"):
-        # Without num_ctx Ollama falls back to a small window and drops the
-        # start of the prompt, so judges would score speeches they never read.
-        return LiteLlm(model=name, api_base=settings.ollama_host, num_ctx=settings.context_tokens)
+def _model(name: str):
+    provider, _, rest = name.partition("/")
+    if provider.startswith("ollama"):
+        return OllamaLlm(model=rest, host=settings.ollama_host, context_tokens=settings.context_tokens)
+    if provider == "gemini":
+        return rest  # ADK speaks to Gemini by itself
+    from google.adk.models.lite_llm import LiteLlm  # any other provider: pip install litellm
+
     return LiteLlm(model=name)
 
 
-def _explain(error: Exception) -> AgentError:
-    text = str(error)
-    low = text.lower()
+def _explain(error: Exception, name: str) -> AgentError:
+    text = str(error) or type(error).__name__
+    low = f"{type(error).__name__} {text}".lower()
     if "not found" in low and "model" in low:
-        name = settings.model.split("/", 1)[-1]
+        name = name.split("/", 1)[-1]
         return AgentError(f"The model {name} is not installed.", f"Run: ollama pull {name}")
+    if re.search(r"repeat limit|aborted", low):
+        return AgentError("The model got stuck repeating itself.", "Try again, or use a larger model.", unreadable=True)
     if any(k in low for k in ("connect", "refused", "unreachable")):
         return AgentError("The language model is not reachable.", "Start Ollama, then try again.")
-    if any(k in low for k in ("api key", "api_key", "unauthorized", "authentication")):
+    if any(k in low for k in ("api key", "api_key", "unauthorized", "authentication", "permission_denied")):
         return AgentError("The model provider rejected the key.", "Check the key in your .env file.")
-    if "rate limit" in low or "429" in low:
+    if any(k in low for k in ("rate limit", "429", "quota", "resource_exhausted")):
         return AgentError("The model provider is rate limiting requests.", "Wait a minute, then try again.")
     return AgentError("The model stopped with an error.", text[:240])
 
@@ -53,7 +63,20 @@ def _explain(error: Exception) -> AgentError:
 class AdkRuntime:
     """One fresh session per call, so no agent sees another's private prompt."""
 
-    async def _events(self, name, model, system, prompt, *, temperature, max_tokens, schema=None, stream=False):
+    def __init__(self, model: str = "") -> None:
+        self.model = model or settings.model
+        self.judge_model = settings.judge_model or self.model
+
+    async def _events(self, name, model, system, prompt, *, temperature, max_tokens, schema=None, stream=False, examples=()):
+        shots = [Content(role=role, parts=[Part(text=text)]) for pair in examples for role, text in zip(("user", "model"), pair)]
+
+        def shape(callback_context, llm_request) -> None:
+            """Puts worked examples before the task and keeps the system text exactly as written."""
+            llm_request.contents[:0] = shots
+            llm_request.config.system_instruction = system
+
+        if model.startswith("gemini/"):
+            max_tokens = max(max_tokens, 4096)  # its thinking counts towards the limit
         agent = LlmAgent(
             name=re.sub(r"\W", "_", name),
             model=_model(model),
@@ -63,6 +86,7 @@ class AdkRuntime:
                 temperature=temperature, max_output_tokens=max_tokens
             ),
             output_schema=schema,
+            before_model_callback=shape,
         )
         sessions = InMemorySessionService()
         session = await sessions.create_session(
@@ -84,12 +108,12 @@ class AdkRuntime:
                     yield bool(event.partial), text
 
     async def stream(self, name: str, system: str, prompt: str, *, max_tokens: int = 700,
-                     temperature: float = 0.7) -> AsyncIterator[str]:
+                     temperature: float = 0.7, examples=()) -> AsyncIterator[str]:
         streamed = False
         try:
             async for partial, text in self._events(
-                name, settings.model, system, prompt,
-                temperature=temperature, max_tokens=max_tokens, stream=True,
+                name, self.model, system, prompt,
+                temperature=temperature, max_tokens=max_tokens, stream=True, examples=examples,
             ):
                 if partial:
                     streamed = True
@@ -99,18 +123,19 @@ class AdkRuntime:
         except AgentError:
             raise
         except Exception as error:
-            raise _explain(error) from error
+            raise _explain(error, self.model) from error
 
     async def structured(self, name: str, system: str, prompt: str, schema: type[T], *,
-                         max_tokens: int = 900, temperature: float = 0.1) -> T:
+                         max_tokens: int = 900, temperature: float = 0.3, examples=(), speaker: bool = False) -> T:
         """Asks for JSON, validates it, and gives the model one chance to fix mistakes."""
         ask = prompt
+        model = self.model if speaker else self.judge_model
         for attempt in range(2):
             raw = ""
             try:
                 async for partial, text in self._events(
-                    name, settings.judge_model, system, ask,
-                    temperature=temperature, max_tokens=max_tokens, schema=schema,
+                    name, model, system, ask,
+                    temperature=temperature + 0.3 * attempt, max_tokens=max_tokens, schema=schema, examples=examples,
                 ):
                     if not partial:
                         raw += text
@@ -118,10 +143,13 @@ class AdkRuntime:
             except (ValueError, ValidationError) as error:
                 if attempt:
                     raise AgentError(f"The {name.replace('_', ' ')} gave an unreadable answer twice.",
-                                     "Try again, or use a larger model.") from error
+                                     "Try again, or use a larger model.", unreadable=True) from error
                 ask = f"{prompt}\n\nYour last reply was not valid: {str(error)[:300]}\nReply with only the JSON object."
             except Exception as error:
-                raise _explain(error) from error
+                # Small models sometimes loop inside JSON until Ollama gives up. A second try usually works.
+                if not attempt and re.search(r"repeat|aborted", str(error), re.I):
+                    continue
+                raise _explain(error, model) from error
         raise AssertionError("unreachable")
 
 

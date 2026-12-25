@@ -45,7 +45,7 @@ def tokens(text: str) -> list[str]:
 def sentences(text: str) -> list[str]:
     flat = re.sub(r"^\s*#{1,6}\s+.*$", " ", text, flags=re.M)
     flat = " ".join(flat.replace("**", "").split())
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[\"'“A-Z0-9])", flat) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[\"'“\[A-Z0-9])", flat) if s.strip()]
 
 
 def clean_speech(text: str, speaker: str = "") -> str:
@@ -91,19 +91,19 @@ def split_points(text: str) -> list[dict]:
             if len(para.split()) < 8:
                 continue
             ref = re.search(rf"\b({_REF})\b", para)
-            points.append({"title": _headline(para), "ref": ref.group(1) if ref else None, "body": para})
+            points.append({"title": headline(para), "ref": ref.group(1) if ref else None, "body": para})
 
     for point in points:
         point["body"] = point["body"].strip()
         if not point["title"]:
-            point["title"] = _headline(point["body"])
+            point["title"] = headline(point["body"])
         if point["ref"] is None:
             inline = re.search(rf"\b({_REF})\b", point["body"][:120])
             point["ref"] = inline.group(1) if inline else None
     return [p for p in points if p["body"] or p["title"]]
 
 
-def _headline(text: str, limit: int = 9) -> str:
+def headline(text: str, limit: int = 9) -> str:
     words = _CITATION.sub("", (sentences(text) or [text])[0]).split()
     return " ".join(words[:limit]).rstrip(",.;:") + ("…" if len(words) > limit else "")
 

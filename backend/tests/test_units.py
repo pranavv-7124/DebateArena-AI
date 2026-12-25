@@ -2,6 +2,7 @@ from backend.debate import scoring
 from backend.debate.flow import FlowSheet
 from backend.debate.formats import FORMATS
 from backend.debate.parsing import citations, clean_speech, find_quote, split_points, unsourced_figures
+from backend.debate.repair import first_line, short_title, tidy
 from backend.research.ranking import passages, select
 
 SOURCE = [{"id": "E1", "text": "Output rose by 8.0% across 61 firms in the trial."}]
@@ -101,3 +102,48 @@ def test_stage_directions_and_name_labels_are_not_spoken():
     assert clean_speech("**Meera:** *leans forward* No.", "Meera") == "No."
     assert clean_speech("(pauses) Look, it is simple.\n\n## Costs rise\nMeera pays (and so do you).", "Meera") == (
         "Look, it is simple.\n\n## Costs rise\nMeera pays (and so do you).")
+
+
+NAMES = {"pro": "Meera", "con": "Tara"}
+FACTS = "Reviews find small associations. 4 in 10 workers asked. A trial lasted four weeks. Fines reach 49.5 million."
+
+
+def _tidy(text, **more):
+    return tidy(text, names=NAMES, side="pro", facts=FACTS, sources={"E1": "4 in 10 workers asked and were refused. Fines reach 49.5 million.", "E2": "Reviews find small associations with depression in adolescents."}, **more)
+
+
+def test_invented_statistics_are_cut_in_digits_and_in_words():
+    kept = "Look at who is on the bus."
+    for lie in ("Sixty percent of studies show links [E2].", "One study ran for six weeks.", "9 in 10 agree.",
+                "It costs 300 rupees.", "Half of all teenagers are miserable."):
+        assert _tidy(f"{lie} {kept}") == kept, lie
+    for fine in ("Four in ten asked and were refused [E1].", "Fines reach 49.5 million [E1].", "I have two children.", "The trial lasted four weeks."):
+        assert _tidy(f"{fine} {kept}") == f"{fine} {kept}", fine
+
+
+def test_tidying_removes_what_small_models_leak():
+    assert _tidy("MEERA opens.\nBans *work*. [laughter] They do. [E2]\n\nTARA chimes in quickly.\nNo they don't.") == "Bans work. They do."
+    assert _tidy("Real line here. That is not a choice, that is a rota, friends.", examples="That is not a choice, that is a rota.") == "Real line here."
+    assert _tidy("A finished thought. And then she went to the") == "A finished thought."
+    assert _tidy("Good point. This is backed by nothing [E9].") == "Good point."
+
+
+def test_the_thinking_line_is_split_from_the_speech():
+    assert first_line("**HOLE:** The trial was on adults\nThat study was adults.", "HOLE") == ("The trial was on adults", "That study was adults.")
+    assert first_line("No label here.", "HOLE") == ("", "No label here.")
+
+
+def test_source_tags_move_to_the_sentence_that_uses_them():
+    assert _tidy("Dramatic much? [E2] It's a tiny association with depression, okay? Fine.") == (
+        "Dramatic much? It's a tiny association with depression, okay [E2]? Fine.")
+    assert _tidy("Look at that hand. [E1] It moves.") == "Look at that hand. It moves."
+
+
+def test_narration_quote_marks_and_filler_go():
+    assert _tidy("“Seriously? You blame one app for that.”") == "Seriously? You blame one app for that."
+    assert _tidy("Meera laughs, a little nervously. You blame one app.") == "You blame one app."
+    novel = "“We’d escalate,” she’d say firmly. “We’d push for stricter checks at sign-up.” She pauses. “And it’ll cost a fortune.”"
+    assert _tidy(novel) == "We’d escalate. We’d push for stricter checks at sign-up. And it’ll cost a fortune."
+    assert short_title("You’re painting a terrifying picture, but you have not considered why kids use it") == "You’re painting a terrifying picture"
+    long = "The girl in the back row has not eaten lunch since Monday and nobody but her teacher has noticed it, because the app only counts whether she logged in."
+    assert _tidy(f"We need to be proactive about this. {long}") == long

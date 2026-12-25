@@ -13,9 +13,9 @@ load_dotenv(ROOT / ".env")
 @dataclass(frozen=True)
 class Settings:
     model: str = os.getenv("DEBATE_MODEL", "ollama_chat/gemma3:4b")
-    judge_model: str = os.getenv("JUDGE_MODEL") or os.getenv(
-        "DEBATE_MODEL", "ollama_chat/gemma3:4b"
-    )
+    judge_model: str = os.getenv("JUDGE_MODEL", "")
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    gemini_ready: bool = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
     ollama_host: str = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
     context_tokens: int = int(os.getenv("CONTEXT_TOKENS", "8192"))
     database: Path = Path(os.getenv("DEBATE_DB", str(ROOT / "data" / "debates.db")))

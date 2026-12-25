@@ -35,7 +35,7 @@ async def _article(client: httpx.AsyncClient, title: str) -> dict | None:
     return None
 
 
-async def gather_evidence(queries: list[str], limit: int = 8) -> list[dict]:
+async def gather_evidence(queries: list[str], limit: int = 6) -> list[dict]:
     """Returns numbered passages: {id, title, url, text}. Empty if nothing was reachable."""
     queries = [q.strip() for q in dict.fromkeys(queries) if q.strip()][:7]
     async with httpx.AsyncClient(headers=HEADERS, timeout=12) as client:
