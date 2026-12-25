@@ -62,8 +62,8 @@ function Brief({ brief, setup }) {
     <div className="brief-panel">
       <p>{brief.context}</p>
       {brief.definitions.length > 0 && <><h4>Terms</h4><ul>{brief.definitions.map((d) => <li key={d}>{d}</li>)}</ul></>}
-      <h4>What {nameOf(setup, "pro")} must show</h4><p>{brief.pro_burden}</p>
-      <h4>What {nameOf(setup, "con")} must show</h4><p>{brief.con_burden}</p>
+      {brief.pro_burden && <><h4>{nameOf(setup, "pro")}'s side of it</h4><p>{brief.pro_burden}</p></>}
+      {brief.con_burden && <><h4>{nameOf(setup, "con")}'s side of it</h4><p>{brief.con_burden}</p></>}
       <h4>The question</h4><p>{brief.key_question}</p>
     </div>
   )

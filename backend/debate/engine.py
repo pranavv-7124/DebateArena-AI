@@ -154,6 +154,7 @@ class Debate:
     def _read_brief(self, raw: str) -> Brief:
         """Reads the labelled lines. Anything missing gets a plain stand-in, so a debate always starts."""
         topic = self.request.topic.rstrip("?. ")
+        asked = self.request.topic.strip().endswith("?") or re.match(r"(?:should|is|are|do|does|did|can|could|will|would|has|have|was|were|which|what|who|why|how)\b", topic, re.I)
 
         def line(label: str, default: str = "") -> str:
             match = re.search(rf"^\W*{label}\W*:\s*(.+)$", raw, flags=re.I | re.M)
@@ -164,8 +165,9 @@ class Debate:
             return [t.strip(" .") for t in re.split(r"[;,|]", line(label)) if t.strip(" .")][:2]
 
         return Brief(
-            motion=line("MOTION", topic).rstrip("?. "), context="",
-            pro_burden=line("PRO MUST SHOW", "Why this is right."), con_burden=line("CON MUST SHOW", "Why this is wrong."),
+            # A statement is argued exactly as it was typed. Only a question is turned into one.
+            motion=(line("MOTION", topic) if asked else topic).rstrip("?. "), context="",
+            pro_burden=line("FOR SAYS"), con_burden=line("AGAINST SAYS"),
             key_question=line("QUESTION", f"{topic}?"),
             pro_queries=titles("SEARCH PRO") or [" ".join(tokens(topic)[:4])], con_queries=titles("SEARCH CON"),
         )
@@ -238,7 +240,7 @@ class Debate:
             heard = any(t["side"] == OTHER[side] for t in self.turns)
             count = max(2, round(words / 45))
             label, refs = "POINTS", [""] * count
-            task = prompts.points_task(name, other, side, self.brief[f"{side}_burden"], count, heard, turn.brief)
+            task = prompts.points_task(name, other, side, self.brief[f"{side}_burden"] or f"the motion is {'right' if side == 'pro' else 'wrong'}.", count, heard, turn.brief)
         elif targets:
             said = [" ".join(self.flow.words.get(t["id"], t["title"]).split()) for t in targets]
             label, refs = "HOLES", [f"{t['id']}: " for t in targets]
@@ -336,6 +338,8 @@ class Debate:
                         break  # long enough: stop the model instead of waiting for it
             thought, body = first_line(raw, label) if label else ("", raw)
             body = body or thought
+            if ends := re.match(r"(.*[.!?][\"'”’)]*)(?:\s*\[E\d+\])?\s", body + " ", flags=re.S):
+                body = body[: ends.end()]  # the length limit can fall in the middle of a sentence
             await feed(finished=True)
             if text and turn.kind == "closing" and not re.search(r"\bvot(?:e|ing)\b", text, re.I):
                 await say([f"Vote {'for' if side == 'pro' else 'against'} this motion."], titles, last=True)
@@ -631,7 +635,10 @@ class Debate:
         for side, name in self.names.items():
             match = re.search(rf"^\W*{re.escape(name)}\W*:\s*(.+)$", raw, flags=re.I | re.M)
             said = re.sub(r"\s*\([^)]*\)?", "", clean_speech(match.group(1), name)) if match else ""
-            said = re.sub(r"[*“”\"]", "", said).strip()
+            if quoted := re.match(r"\s*[“\"]([^“”\"]{8,})[”\"]", said):
+                said = quoted.group(1).rstrip(",") + ("." if quoted.group(1).endswith(",") else "")  # leaves out "she said, smiling"
+            said = re.sub(r"[*“”\"]", "", said)
+            said = re.sub(r",?\s+(?:she|he|they) (?:said|says|replied|replies|adds|added|sighed|laughed|smiled)\b.*$", ".", said, flags=re.I).strip()
             # A line that names its own speaker, or was said before, is a quotation and not a goodbye.
             stale = name in said or (len(said) > 25 and said.rstrip(".!?") in self.transcript())
             lines[side] = "" if self.request.human == side or stale else said

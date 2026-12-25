@@ -41,9 +41,9 @@ CASES = {
 
 
 def speaker_reply(task: str) -> str:
-    if "Before anyone speaks, frame it" in task:
-        return ("MOTION: The four-day work week should be the default\nPRO MUST SHOW: that it works as the normal week\n"
-                "CON MUST SHOW: that it fails too many workplaces\nQUESTION: Do trial gains carry over to everybody?\n"
+    if "Frame it. Six lines" in task:
+        return ("MOTION: The four-day work week should be the default\nFOR SAYS: A shorter week works as the normal week\n"
+                "AGAINST SAYS: A shorter week fails too many workplaces\nQUESTION: Do trial gains carry over to everybody?\n"
                 "SEARCH PRO: Four-day workweek; Occupational burnout\nSEARCH CON: Nursing shortage; Working time")
     side = "FOR" if re.search(r", for the motion|vote FOR|should pass", task.split("Said so far:")[-1][-900:]) else "AGAINST"
     if "First line MOOD:" in task:

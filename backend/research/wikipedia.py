@@ -6,6 +6,7 @@ from urllib.parse import quote
 import httpx
 
 from backend.config import settings
+from backend.debate.parsing import tokens
 from backend.research.ranking import passages, select
 
 HEADERS = {"User-Agent": "DebateArena/2.0 (https://github.com/pranavv-7124/DebateArena-AI)"}
@@ -35,12 +36,19 @@ async def _article(client: httpx.AsyncClient, title: str) -> dict | None:
     return None
 
 
+def on_subject(titles: list[str], queries: list[str]) -> list[str]:
+    """Drops articles whose title has nothing to do with what was asked. Wikipedia always returns something."""
+    wanted = set(tokens(" ".join(queries)))
+    return [t for t in titles if wanted & set(tokens(t))] or titles
+
+
 async def gather_evidence(queries: list[str], limit: int = 6) -> list[dict]:
     """Returns numbered passages: {id, title, url, text}. Empty if nothing was reachable."""
     queries = [q.strip() for q in dict.fromkeys(queries) if q.strip()][:7]
     async with httpx.AsyncClient(headers=HEADERS, timeout=12) as client:
         found = await asyncio.gather(*(_search(client, q) for q in queries), return_exceptions=True)
-        titles = list(dict.fromkeys(t for hits in found if isinstance(hits, list) for t in hits))[:10]
+        titles = list(dict.fromkeys(t for hits in found if isinstance(hits, list) for t in hits))
+        titles = on_subject(titles, queries)[:10]
         articles = await asyncio.gather(*(_article(client, t) for t in titles), return_exceptions=True)
 
     pool = []
@@ -49,5 +57,5 @@ async def gather_evidence(queries: list[str], limit: int = 6) -> list[dict]:
             continue
         url = "https://en.wikipedia.org/wiki/" + quote(article["title"].replace(" ", "_"))
         pool += [{"title": article["title"], "url": url, "text": text} for text in passages(article["extract"], size=60)]
-    chosen = select(queries, pool, limit, per_page=3, subject=queries[0] if queries else "")
+    chosen = select(queries, pool, limit, per_page=2, subject=queries[0] if queries else "")
     return [{"id": f"E{n}", **item} for n, item in enumerate(chosen, 1)]

@@ -250,7 +250,7 @@ export default function Home({ onEnter }) {
           {error && <p className="notice" role="alert">{error}</p>}
           {health && !health.ready && (
             <p className="notice">
-              {health.offline ? "Live debates need DebateArena running on your computer." : health.message}{" "}
+              {health.offline ? <>Live debates run on your own computer. <a className="link" href="https://github.com/pranavv-7124/DebateArena-AI#run-it" target="_blank" rel="noreferrer">Get DebateArena</a>, or watch the recorded one below.</> : health.message}{" "}
               {!health.offline && <button type="button" className="link" onClick={check}>Check again</button>}
             </p>
           )}

@@ -7,13 +7,13 @@ NAME = {"pro": "PRO", "con": "CON"}
 
 def brief_task(topic: str) -> str:
     """Asked in the speakers' own conversation, so the model reads the shared part only once."""
-    return f"""New debate. Topic: {topic}
-Before anyone speaks, frame it fairly. Six lines, each starting with its label, nothing else:
-MOTION: the topic as one clear statement to argue for or against, same meaning and strength. If it is a question, the statement a "yes" would support.
-SEARCH PRO: two encyclopedia article titles with facts for that side, separated by ;
-SEARCH CON: two encyclopedia article titles with facts for that side, separated by ;
-PRO MUST SHOW: under 9 words
-CON MUST SHOW: under 9 words
+    return f"""Topic: {topic}
+Frame it. Six lines, one per label:
+MOTION: the topic as a statement, in the same words. If it is a question, the statement a "yes" would support.
+SEARCH PRO: two short encyclopedia article titles about the topic, for that side, separated by ;
+SEARCH CON: two short encyclopedia article titles about the topic, for that side, separated by ;
+FOR SAYS: what someone who agrees with the motion believes, under 13 words
+AGAINST SAYS: the opposite belief, held by someone who thinks the motion is wrong, under 13 words
 QUESTION: the question it all turns on, under 12 words"""
 
 
@@ -31,6 +31,16 @@ def evidence_block(evidence: list[dict]) -> str:
 SPEAKER = """You write what two people say in a live debate. They talk like real people: contractions, plain words, very short sentences next to longer ones, each with their own temper and humour. They are specific: who does what, where, what happens next. They never use speechmaker's phrases ("let's be clear", "we need to", "robust", "crucial", "it's about"). Facts, numbers and studies come only from the numbered sources, tagged right after like [E2]. A made-up scene is offered as one ("picture", "take", "say"), never as something that happened to the speaker. They mention their own job once at most, and never say the same thing twice. Write only the words spoken, plus the first line when a task asks for one. Turns are short, as in real talk."""
 
 EXAMPLES: list[tuple[str, str]] = [
+    (
+        """Topic: Cash is no longer needed
+Frame it. Six lines: MOTION, SEARCH PRO, SEARCH CON, FOR SAYS, AGAINST SAYS, QUESTION.""",
+        """MOTION: Cash is no longer needed
+SEARCH PRO: Cashless society; Mobile payment
+SEARCH CON: Unbanked; Payment system outage
+FOR SAYS: Cash can go, because phones and cards do the job
+AGAINST SAYS: Cash is still needed by people without a phone or a bank
+QUESTION: Who is stuck on the day cash disappears?""",
+    ),
     (
         """Motion: Shops should close on Sundays. RITA (bakery owner, brisk, teasing) is FOR. DEV (bus driver, slow, stubborn, kind) is AGAINST.
 Sources: [E1] A survey of 2,000 shop workers found 4 in 10 had asked for a Sunday off and been refused.
@@ -93,16 +103,16 @@ EXAMPLE_TEXT = "\n".join(answer.split("\n", 1)[-1] for _, answer in EXAMPLES)
 WANTS = {"pro": "wants this to happen", "con": "wants this stopped"}
 
 
-def introduce(side: str, person: dict) -> str:
+def introduce(side: str, person: dict, belief: str = "") -> str:
     where = f" in {person['city']}" if person["city"] else ""
     age = f", {person['age']}" if person["age"] else ""
-    return (f"{person['name'].upper()} is {STANCE[side]}: {WANTS[side]}. "
+    return (f"{person['name'].upper()} is {STANCE[side]}: {f'believes that {belief[:1].lower()}{belief[1:].rstrip(chr(46))}' if belief else WANTS[side]}. "
             f"{person['role']}{where}{age}. Manner: {person['manner']}.")
 
 
 def stage(motion: str, people: dict, brief: dict, evidence: list[dict], transcript: str) -> str:
     """Everything the speakers know, with the part that grows at the end."""
-    parts = [f"New debate. Motion: {motion}.", *(introduce(side, people[side]) for side in ("pro", "con"))]
+    parts = [f"New debate. Motion: {motion}.", *(introduce(side, people[side], brief.get(f"{side}_burden", "")) for side in ("pro", "con"))]
     if brief.get("definitions"):
         parts.append("Terms: " + "; ".join(brief["definitions"]))
     parts.append(evidence_block(evidence))
@@ -115,9 +125,9 @@ def length(words: int, evidence: list[dict]) -> str:
     return f"{figures} About {words} words."
 
 
-def points_task(name: str, other: str, side: str, burden: str, count: int, heard: bool, note: str) -> str:
+def points_task(name: str, other: str, side: str, belief: str, count: int, heard: bool, note: str) -> str:
     when = f"after hearing {other}" if heard else f"and {other} has not spoken yet"
-    return f"""{name} opens, {STANCE[side].lower()} the motion, {when}. {name} must show: {burden} {note}
+    return f"""{name} opens, {STANCE[side].lower()} the motion, {when}. {name}'s whole case: {belief} {note}
 First line POINTS: {count} different reasons to vote {STANCE[side]}, 4 to 7 words each, split by a semicolon. Then {name} makes them in that order, one paragraph each: who it touches, what happens to them, and the source if one fits."""
 
 

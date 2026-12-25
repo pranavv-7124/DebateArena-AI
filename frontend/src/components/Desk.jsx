@@ -14,6 +14,8 @@ const TASK = {
   floor: "You are the audience. Ask both sides one question.",
 }
 
+const OFFER = 20
+
 /** Where a person writes their speech, or asks the audience question. */
 export default function Desk({ id, waiting }) {
   const [text, setText] = useState("")
@@ -24,6 +26,7 @@ export default function Desk({ id, waiting }) {
   const area = useRef(null)
   const floor = waiting.kind === "floor"
   const words = wordCount(text)
+  const [spare, setSpare] = useState(OFFER) // seconds before the moderator asks instead
 
   useEffect(() => {
     area.current?.focus({ preventScroll: true })
@@ -44,6 +47,16 @@ export default function Desk({ id, waiting }) {
       setSending(false)
     }
   }
+  // An audience question is an offer. If nobody takes it up, the debate goes on.
+  const quiet = floor && !text && !stopListening && !sending
+  useEffect(() => {
+    if (!quiet) return
+    const timer = setTimeout(() => {
+      if (spare > 1) setSpare(spare - 1)
+      else api.speak(id, waiting.id, "").catch(() => {}) // someone answered a moment earlier
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [quiet, spare, id, waiting.id])
   const reply = (point) => {
     setText((t) => `${t.trimEnd()}${t.trim() ? "\n\n" : ""}## ${point.id}: `)
     area.current?.focus()
@@ -79,7 +92,7 @@ export default function Desk({ id, waiting }) {
             {stopListening ? <><Square size={14} /> Stop dictating</> : <><Mic size={16} /> Dictate</>}
           </button>
         )}
-        {floor && <button type="button" className="chip-button" disabled={sending} onClick={() => send("")}>Let the moderator ask</button>}
+        {floor && <button type="button" className="chip-button" disabled={sending} onClick={() => send("")}>{quiet ? `Someone else asks in ${spare}` : "Let someone else ask"}</button>}
         <button className="start" disabled={sending || words < 3}>{floor ? "Ask it" : "Deliver it"}</button>
       </div>
     </motion.form>

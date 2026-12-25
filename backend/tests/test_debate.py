@@ -74,7 +74,7 @@ def slow_computer():
 
 
 async def run(client, on_wait=None, **options):
-    reply = await client.post("/api/debates", json={"topic": "Should we have a four-day week?", **options})
+    reply = await client.post("/api/debates", json={"topic": "Should we have a four-day week?"} | options)
     assert reply.status_code == 201, reply.text
     debate = main.live[reply.json()["id"]]
     events = []
@@ -144,7 +144,7 @@ async def test_a_model_stuck_in_a_loop_does_not_end_the_debate(client, monkeypat
         task = body["messages"][-1]["content"]
         if "First line MOOD:" in task:
             raise fake_ollama.Stuck
-        if "frame it fairly" in task:
+        if "Frame it. Six lines" in task:
             return "I am not going to do that."
         if "First line POINTS:" in task:
             return "I will say it plainly tonight. This one is worth arguing about, and I am glad to be the person who starts it off here."
@@ -256,7 +256,7 @@ async def test_two_people_speak_react_and_part(client):
     reactions = of(events, "reaction")
     assert [r["side"] for r in reactions] == ["con", "pro", "con", "pro"]
     assert of(events, "farewell")[0]["con"].startswith("And you nearly")
-    system = next(c["messages"][-1]["content"] for c in fake_ollama.seen if "is FOR: wants" in c["messages"][-1]["content"])
+    system = next(c["messages"][-1]["content"] for c in fake_ollama.seen if "is FOR: believes that" in c["messages"][-1]["content"])
     assert "TARA is FOR" in system and "VIKRAM is AGAINST" in system
 
 
@@ -311,3 +311,42 @@ async def test_wikipedia_client_builds_numbered_passages(monkeypatch):
     assert items[0]["id"] == "E1" and items[0]["url"].endswith("/wiki/Four-day_week")
 
 
+
+
+async def test_a_statement_is_argued_word_for_word(client):
+    _, events = await run(client, topic="A college degree is no longer worth it", format="quickfire", rigor="fast")
+    assert of(events, "brief")[0]["motion"] == "A college degree is no longer worth it"
+
+
+async def test_goodbyes_lose_their_narration(client, monkeypatch, slow_computer):
+    reply_for = fake_ollama.reply_for
+
+    def novel(body):
+        if "one per label:\nWHY" in body["messages"][-1]["content"]:
+            return "WHY: It was close.\nISSUE: Cost\nArjun: \u201cYou had me on the rota,\u201d he said, smiling.\nMeera: You nearly won it, she replied, a touch of steel in her voice."
+        return reply_for(body)
+
+    monkeypatch.setattr(fake_ollama, "reply_for", novel)
+    _, events = await run(client, format="quickfire")
+    farewell = of(events, "farewell")[0]
+    assert (farewell["pro"], farewell["con"]) == ("You had me on the rota.", "You nearly won it.")
+
+
+async def test_a_speech_never_ends_in_half_a_sentence(client, monkeypatch):
+    reply_for = fake_ollama.reply_for
+
+    def cut_off(body):
+        text = reply_for(body)
+        return text + "\n\nIt's a" if "First line DECISION:" in body["messages"][-1]["content"].split("Said so far:")[-1] else text
+
+    monkeypatch.setattr(fake_ollama, "reply_for", cut_off)
+    _, events = await run(client, format="oxford", rigor="fast")
+    assert all(e["text"].endswith("rota.") for e in of(events, "turn_end") if e["kind"] == "answer")
+
+
+def test_articles_off_the_subject_are_dropped():
+    from backend.research.wikipedia import on_subject
+
+    asked = ["A college degree is no longer worth it", "Student debt", "Vocational education"]
+    assert on_subject(["Mate choice in humans", "Student debt", "Higher education"], asked) == ["Student debt", "Higher education"]
+    assert on_subject(["Cyberbullying"], ["Phones"]) == ["Cyberbullying"], "something is better than nothing"
