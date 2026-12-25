@@ -152,7 +152,7 @@ async def test_a_model_stuck_in_a_loop_does_not_end_the_debate(client, monkeypat
 
     monkeypatch.setattr(fake_ollama, "reply_for", stuck)
     _, events = await run(client, format="quickfire", rigor="fast")
-    assert events[-1]["type"] == "done" and of(events, "brief")[0]["motion"] == "Should we have a four-day week"
+    assert events[-1]["type"] == "done" and of(events, "brief")[0]["motion"] == "We should have a four-day week"
 
 
 async def test_models_are_listed_and_checked(client):

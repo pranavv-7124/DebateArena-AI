@@ -311,7 +311,7 @@ export default function Home({ onEnter }) {
         <h2>Why you can trust the result</h2>
         <dl>
           <div><dt>Sources come first</dt><dd>Both people argue from the same numbered passages. A citation to a source that does not exist, or a figure found in none of them, is marked on the page.</dd></div>
-          <div><dt>Judges read it twice, without names</dt><dd>AI judges tend to favour whoever they read first. Each one reads the debate in both orders with the names removed, and the scores are averaged.</dd></div>
+          <div><dt>The debate is scored twice</dt><dd>AI judges tend to favour whoever comes first. So each side takes a turn at being first, the scores are averaged, and a judge who changes sides is marked.</dd></div>
           <div><dt>Quotes must be real</dt><dd>When a judge quotes a speaker, the sentence is looked up in the transcript. If nobody said it, it is thrown away.</dd></div>
           <div><dt>Silence is recorded</dt><dd>The flow sheet follows every point. If one side never answers an argument, everyone can see it, and it costs them.</dd></div>
         </dl>

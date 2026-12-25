@@ -189,3 +189,12 @@ def test_stock_phrases_and_talk_about_oneself_are_trimmed():
     how = dict(names={"pro": "Tara", "con": "Meera"}, side="con", facts="", sources={})
     assert tidy("It's not about the numbers; it's about who gets hurt. Tara, ask them.", **how) == "It's about who gets hurt. Tara, ask them."
     assert tidy("Meera's insistence on this was telling. I asked who pays.", **how) == "I asked who pays."
+
+
+def test_questions_become_statements():
+    from backend.debate.parsing import as_statement
+
+    assert as_statement("Should social media be banned for children under 16?") == "Social media should be banned for children under 16"
+    assert as_statement("Should we have a four-day week?") == "We should have a four-day week"
+    assert as_statement("Is space travel worth it?") == "Is space travel worth it"
+    assert as_statement("Cash is no longer needed.") == "Cash is no longer needed"

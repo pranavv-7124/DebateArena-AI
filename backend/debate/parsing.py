@@ -144,6 +144,16 @@ def unsourced_figures(text: str, evidence: list[dict], motion: str = "") -> list
     return flagged
 
 
+def as_statement(question: str) -> str:
+    """'Should cash be scrapped?' becomes 'Cash should be scrapped'. Anything harder is returned as it came."""
+    asked = question.strip().rstrip("?. ")
+    match = re.match(r"(should|can|could|will|would|must)\s+(.+?)\s+((?:not\s+)?(?:be|have|replace|become|pay|get|make|ban|allow|use|need|stop|go|take|give|teach|learn|work|require)\b.*)$", asked, re.I)
+    if not match:
+        return asked
+    verb, subject, rest = match.groups()
+    return f"{subject[:1].upper()}{subject[1:]} {verb.lower()} {rest}"
+
+
 def similarity(a: str, b: str) -> float:
     """Overlap of content words, 0 to 1, relative to the shorter text."""
     left, right = set(tokens(a)), set(tokens(b))

@@ -9,7 +9,7 @@ def brief_task(topic: str) -> str:
     """Asked in the speakers' own conversation, so the model reads the shared part only once."""
     return f"""Topic: {topic}
 Frame it. Six lines, one per label:
-MOTION: the topic as a statement, in the same words. If it is a question, the statement a "yes" would support.
+MOTION: the topic as a statement, never a question. "Should cash be scrapped?" becomes "Cash should be scrapped".
 SEARCH PRO: two short encyclopedia article titles about the topic, for that side, separated by ;
 SEARCH CON: two short encyclopedia article titles about the topic, for that side, separated by ;
 FOR SAYS: what someone who agrees with the motion believes, under 13 words

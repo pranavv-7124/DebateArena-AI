@@ -19,7 +19,7 @@ from backend.debate.flow import OTHER, FlowSheet
 from backend.debate.formats import FORMATS, Phase, Turn
 from backend.debate.people import PEOPLE, card, guest
 from backend.debate.parsing import (
-    citations, clean_speech, compare_with_sources, find_quote, headline, sentences, tokens, unsourced_figures,
+    as_statement, citations, clean_speech, compare_with_sources, find_quote, headline, sentences, tokens, unsourced_figures,
 )
 from backend.debate.repair import LiveTidy, first_line, short_title, tidy
 from backend.schemas import Analysis, Ballot, Brief, DebateRequest, FactCheck, QuickAnalysis
@@ -166,7 +166,7 @@ class Debate:
 
         return Brief(
             # A statement is argued exactly as it was typed. Only a question is turned into one.
-            motion=(line("MOTION", topic) if asked else topic).rstrip("?. "), context="",
+            motion=as_statement(line("MOTION", topic) if asked else topic), context="",
             pro_burden=line("FOR SAYS"), con_burden=line("AGAINST SAYS"),
             key_question=line("QUESTION", f"{topic}?"),
             pro_queries=titles("SEARCH PRO") or [" ".join(tokens(topic)[:4])], con_queries=titles("SEARCH CON"),
