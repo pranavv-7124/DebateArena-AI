@@ -6,6 +6,11 @@ They are AI characters. So are the three judges who decide. Or take a side yours
 </p>
 
 <p align="center">
+<a href="https://debatearena-ai.vercel.app"><b>Watch a debate now: debatearena-ai.vercel.app</b></a><br>
+The site plays a recorded debate with voices. Debates on your own motion run on your computer.
+</p>
+
+<p align="center">
   <img src="docs/screenshots/demo.gif" width="900" alt="Arjun and Meera on the home screen, the debate opening, Arjun speaking, and Meera winning">
 </p>
 
