@@ -25,6 +25,8 @@ os.environ.update(
 )
 
 from backend import main  # noqa: E402
+from backend.agents.ollama import speeds  # noqa: E402
+from backend.agents.runtime import AdkRuntime  # noqa: E402
 from backend.debate.formats import FORMATS  # noqa: E402
 from backend.tests import fake_ollama  # noqa: E402
 
@@ -55,6 +57,20 @@ async def client(monkeypatch):
     transport = httpx.ASGITransport(app=main.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test", timeout=60) as c:
         yield c
+
+
+@pytest.fixture
+def hosted(monkeypatch):
+    """Judges and checkers run side by side, as they do with a hosted model."""
+    monkeypatch.setattr(AdkRuntime, "local", False)
+
+
+@pytest.fixture
+def slow_computer():
+    fake_ollama.state["seconds_per_token"] = 0.25
+    yield
+    fake_ollama.state["seconds_per_token"] = 0
+    speeds.clear()
 
 
 async def run(client, on_wait=None, **options):
@@ -94,7 +110,7 @@ async def test_speech_streams_and_the_full_window_is_requested(client):
     assert len(of(events, "ballot")) == 1
 
 
-async def test_invented_quotes_and_rulings_are_thrown_away(client):
+async def test_invented_quotes_and_rulings_are_thrown_away(client, hosted):
     _, events = await run(client, format="quickfire")
     claims = [c for e in of(events, "check") for c in e["claims"]]
     assert claims and not any(c["status"] == "contradicted" for c in claims)
@@ -117,7 +133,7 @@ async def test_each_reply_is_tied_to_the_point_it_answers(client):
     assert [p["ref"] for p in of(events, "turn_end")[2]["points"]] == ["C1", "C2"]
     heading = of(events, "turn_end")[2]["text"].splitlines()[0]
     assert heading == "## C1: Someone is missing from that sum"
-    assert "HOLE" not in "".join(e["text"] for e in of(events, "say"))
+    assert "HOLES" not in "".join(e["text"] for e in of(events, "say"))
     assert [t["status"] for t in of(events, "verdict")[0]["flow"]] == ["answered"] * 4
 
 
@@ -130,7 +146,7 @@ async def test_a_model_stuck_in_a_loop_does_not_end_the_debate(client, monkeypat
             raise fake_ollama.Stuck
         if "frame it fairly" in task:
             return "I am not going to do that."
-        if "First line POINT:" in task:
+        if "First line POINTS:" in task:
             return "I will say it plainly tonight. This one is worth arguing about, and I am glad to be the person who starts it off here."
         return reply_for(body)
 
@@ -164,14 +180,32 @@ async def test_speech_starts_before_it_is_finished_and_matches_the_record(client
         assert sum(e["id"] == turn["id"] for e in of(events, "say")) >= 2
 
 
-async def test_nothing_but_talk_happens_between_speeches(client):
-    """Silence is what makes a debate feel fake, so checks and judging wait until the talking is done."""
-    _, events = await run(client, format="quickfire")
+async def test_a_local_model_reads_one_conversation_from_start_to_finish(client):
+    """Any other prompt makes Ollama read the whole debate again, which is what made judging slow."""
+    _, events = await run(client, format="oxford")
     kinds = [e["type"] for e in events]
-    assert kinds.index("check") > max(i for i, k in enumerate(kinds) if k == "turn_end")
     assert kinds.index("verdict") < kinds.index("farewell") < kinds.index("analysis")
-    turns = [c for c in fake_ollama.seen if "You write what two people say" in c["messages"][0]["content"]]
-    assert len({json.dumps(c["messages"][:-1]) for c in turns}) == 1, "speakers must share one prefix"
+    talk = [c for c in fake_ollama.seen if "published decision" not in c["messages"][0]["content"]]
+    assert len({json.dumps(c["messages"][:-1]) for c in talk}) == 1, "everybody must share one prefix"
+    cards = [c for c in fake_ollama.seen if "The debate is over" in c["messages"][-1]["content"]]
+    assert len(cards) == 2, "one short scorecard for each reading order"
+    assert all(b["order_sensitive"] is False for b in of(events, "ballot"))
+
+
+async def test_a_slow_computer_gets_a_short_way_to_the_verdict(client, slow_computer):
+    _, events = await run(client, format="quickfire")
+    last_word = max(i for i, c in enumerate(fake_ollama.seen) if "First line HOLES:" in c["messages"][-1]["content"].split("Said so far:")[-1])
+    assert len(fake_ollama.seen) - 1 - last_word == 3, "two scorecards and one goodbye"
+    assert not of(events, "reaction")
+    analysis = of(events, "analysis")[0]
+    assert analysis["summary"] == "Staffing was never fully met." and analysis["fallacies"] is None
+    assert of(events, "farewell")[0]["con"].startswith("And you nearly")
+
+
+async def test_sources_are_compared_without_a_model(client):
+    _, events = await run(client, format="quickfire", rigor="fast")
+    claims = [c for e in of(events, "check") for c in e["claims"]]
+    assert [c["evidence_id"] for c in claims if c["status"] == "supported"] == ["E1", "E2"]
 
 
 async def test_warming_up_loads_the_shared_prefix(client):
@@ -226,7 +260,7 @@ async def test_two_people_speak_react_and_part(client):
     assert "TARA is FOR" in system and "VIKRAM is AGAINST" in system
 
 
-async def test_judges_never_see_names(client):
+async def test_judges_never_see_names(client, hosted):
     speech = "Tara, that is a lovely story, but Tara Nair has not said who pays for any of it."
     _, events = await run(client, on_wait=lambda e: speech, format="quickfire", pro_person="tara", human="con", your_name="Rohan 7<b>")
     assert of(events, "setup")[0]["people"]["con"]["name"] == "Rohan b"

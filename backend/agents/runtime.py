@@ -14,13 +14,14 @@ from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, GenerateContentConfig, Part
 from pydantic import BaseModel, ValidationError
 
-from backend.agents.ollama import OllamaLlm
+from backend.agents.ollama import OllamaLlm, speeds
 from backend.config import settings
 
 # ADK warns on every call that a local model reports no token usage.
 logging.getLogger("google_adk.google.adk.telemetry._metrics").setLevel(logging.ERROR)
 
 T = TypeVar("T", bound=BaseModel)
+REAL_TIME = 10  # tokens per second below which a model barely keeps up with its own voice
 
 
 class AgentError(RuntimeError):
@@ -66,6 +67,15 @@ class AdkRuntime:
     def __init__(self, model: str = "") -> None:
         self.model = model or settings.model
         self.judge_model = settings.judge_model or self.model
+
+    @property
+    def local(self) -> bool:
+        """One model on this computer: calls queue up behind each other instead of running side by side."""
+        return self.model.startswith("ollama")
+
+    @property
+    def slow(self) -> bool:
+        return self.local and speeds.get(self.model.split("/", 1)[-1], REAL_TIME) < REAL_TIME
 
     async def _events(self, name, model, system, prompt, *, temperature, max_tokens, schema=None, stream=False, examples=()):
         shots = [Content(role=role, parts=[Part(text=text)]) for pair in examples for role, text in zip(("user", "model"), pair)]

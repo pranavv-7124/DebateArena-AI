@@ -14,6 +14,9 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai.types import Content, Part
 
 
+speeds: dict[str, float] = {}  # tokens per second, as last measured for each model
+
+
 def plain_schema(schema) -> dict:
     """A JSON schema with its references written out in full."""
     root = schema if isinstance(schema, dict) else schema.model_json_schema()
@@ -79,6 +82,8 @@ class OllamaLlm(BaseLlm):
                         raise RuntimeError(data["error"])
                     piece = data.get("message", {}).get("content", "")
                     whole += piece
+                    if data.get("eval_count", 0) >= 12 and data.get("eval_duration"):
+                        speeds[self.model] = data["eval_count"] / data["eval_duration"] * 1e9
                     if stream and piece:
                         yield reply(piece, True)
                 yield reply(whole, False)

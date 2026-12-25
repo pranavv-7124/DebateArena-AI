@@ -10,7 +10,7 @@ export function saveTranscript({ setup, brief, evidence, turns, ballots, verdict
   for (const turn of turns) {
     lines.push(`## ${label[turn.side]}: ${turn.title}`, "", turn.text.replace(/^#+\s/gm, "### "), "")
     for (const c of turn.checks ?? []) {
-      lines.push(`- ${{ supported: "Confirmed", contradicted: "Contradicted", not_covered: "Not settled by the sources" }[c.status]}: "${c.quote}"${c.evidence_id ? ` [${c.evidence_id}]` : ""} ${c.note}`)
+      lines.push(`- ${{ supported: "Matches the source", contradicted: "Contradicted", not_covered: "Not settled by the sources" }[c.status]}: "${c.quote}"${c.evidence_id ? ` [${c.evidence_id}]` : ""} ${c.note}`)
     }
     if (turn.checks?.length) lines.push("")
     if (turn.reaction) lines.push(`_${label[turn.reaction.side]}: "${turn.reaction.line}"_`, "")

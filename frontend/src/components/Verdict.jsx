@@ -138,7 +138,7 @@ export default function Verdict({ state, votes, onAgain }) {
       </>}
 
       <div className="ledger">
-        {setup.rigor === "full" && verdict.analysis && <section>
+        {setup.rigor === "full" && verdict.analysis?.fallacies && <section>
           <h3>Errors in reasoning</h3>
           {analysis.fallacies.length ? (
             <ul>{analysis.fallacies.map((f, i) => (

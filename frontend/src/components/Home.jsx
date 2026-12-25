@@ -254,10 +254,9 @@ export default function Home({ onEnter }) {
               {!health.offline && <button type="button" className="link" onClick={check}>Check again</button>}
             </p>
           )}
-          {health?.ready && slow && options.rigor === "full" && (
+          {health?.ready && slow && (
             <p className="notice">
-              {running.name} is running on your processor, not a graphics card, so a thorough debate has long pauses.{" "}
-              <button type="button" className="link" onClick={() => set({ rigor: "fast", format: "quickfire" })}>Use Quickfire with fast judging</button>
+              {running.name} is running on your processor, not a graphics card, so people keep their speeches short and may take a few seconds before they start.
             </p>
           )}
           <p className="aside">

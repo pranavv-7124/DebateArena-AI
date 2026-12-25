@@ -28,7 +28,10 @@ export function chunks(text) {
 const job = (p) => (p.role && p.id !== "you" ? `, ${p.role[0].toLowerCase()}${p.role.slice(1)}` : "")
 /** Said while the model is still reading the topic, so it must not depend on it. */
 export const welcome = ({ pro, con }) => ["Good evening, and welcome.", `On my left, ${pro.full}${job(pro)}. On my right, ${con.full}${job(con)}.`]
-export const opening = (motion, { pro, con }) => [`Tonight's motion: ${motion.replace(/[.?!]$/, "")}.`, `${pro.name} speaks for it, ${con.name} against.`]
+export const opening = ({ motion, key_question: question }, { pro, con }) => [
+  `Tonight's motion: ${motion.replace(/[.?!]$/, "")}.`, `${pro.name} speaks for it, ${con.name} against.`,
+  ...(question && !question.startsWith(motion) ? [`And the question to keep in mind: ${question.replace(/[.?!]*$/, "")}?`] : []),
+]
 const HAND = { constructive: "the floor is yours.", rebuttal: "your reply.", closing: "your last word." }
 /** The moderator hands over, which also covers the moment it takes to think. */
 export const handover = ({ kind, side }, people) => (HAND[kind] && people[side] ? `${people[side].name}, ${HAND[kind]}` : "")

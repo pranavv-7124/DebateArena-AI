@@ -19,11 +19,13 @@ They are AI characters. So are the three judges who decide. Or take a side yours
 
 Twelve characters, from a retired judge in Mumbai to a chef in Milan. Each has a background, a way of talking, a blind spot and a voice of their own. They use each other's names, admit when a point lands, mutter when it doesn't, and have a last word together before they leave the stage. The people are invented; nobody is based on a real person.
 
-**They speak.** Voices are made on your own computer with the open [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model, so nothing is sent to a speech service. Words appear as they are said and lips follow the sound. Speech starts with the first finished sentence, while the rest is still being written, and the other person's reply is prepared as they listen. Fact checks and judging wait until the talking is done, so the debate keeps its pace even without a graphics card.
+**They speak.** Voices are made on your own computer with the open [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) model, so nothing is sent to a speech service. Words appear as they are said and lips follow the sound. Each speech is written in one go and heard while it is still being written, and the other person's reply is prepared as they listen, so nobody stops halfway through a thought.
+
+**They keep up on a laptop without a graphics card.** Speakers, audience and judges share one conversation with the model, so it never has to read the debate again from the start. The app measures how fast the model writes. If that is no faster than people talk, speeches get shorter and the verdict comes from two short scorecards.
 
 ## The debate
 
-Speeches stream in as they are written. Citations open their source, confirmed claims are underlined in green, and claims the evidence contradicts get a red wave. The **flow sheet** on the right does what competitive debaters do on paper: it follows every point, who answered it, and which ones were dropped. The short line under a speech is the other person's reaction.
+Speeches stream in as they are written. Citations open their source, claims that match their source are underlined in green, and claims the evidence contradicts get a red wave. The **flow sheet** on the right does what competitive debaters do on paper: it follows every point, who answered it, and which ones were dropped. The short line under a speech is the other person's reaction.
 
 <img src="docs/screenshots/debate.png" alt="A rebuttal with a contradicted claim marked, next to the flow sheet">
 
@@ -47,21 +49,21 @@ Small local models drift, invent statistics and favour whoever they read first. 
 
 | Problem | What DebateArena does |
 |---|---|
-| Vague, generic speeches | Each person names one point before making it, tied to a source and to someone it affects, and imitates worked examples of good debating. |
+| Vague, generic speeches | Each person names their points before making them, tied to a source and to someone it affects, and imitates worked examples of good debating. |
 | Sources that wander off topic | Passages must match the motion itself, not only the search that found them. |
 | Rebuttals that miss the point | The engine picks the opposing argument and quotes it. The speaker must name the hole in it before saying a word of the reply. |
 | Dodged questions | The speaker commits to a decision first, then explains it and what it costs. |
 | Invented facts | Passages are retrieved from Wikipedia, ranked with BM25 and numbered before anyone speaks. A sentence with a statistic found in no source is cut, even when it is written in words ("sixty percent"). |
 | Misplaced sources | A source tag is moved to the sentence that uses the source, or removed if none does. |
-| Overstated evidence | A fact-checker compares each speech with the passages. A ruling only counts if it names a real source and a sentence that was really spoken. |
+| Overstated evidence | Every cited sentence is set beside its source: are the figures printed there, and does it say the same thing? With Gemini, a fact-checking agent also looks for contradictions. |
 | Switching sides | A sentence that asks for a vote for the other side is never spoken. |
-| Judges favouring the first speaker | Every judge reads the debate twice, once with each side first. Scores are averaged, and a judge who flips is marked as unreliable. |
-| Judges swayed by who is speaking | Names are removed from the transcript the judges read, and put back only after the ballots are in. |
+| Judges favouring the first speaker | The debate is scored twice, once with each side named first. Scores are averaged, and a judge who flips is marked as unreliable. |
+| Judges swayed by who is speaking | With Gemini, names are removed from the transcript the judges read. Local models skip this to save a full second reading. |
 | Invented quotes in the verdict | Each quote is matched to the transcript and removed if nobody said it. |
 | Scores that do not add up | The winner, deductions and confidence are calculated in code. In a dead heat, the side proposing the motion loses, as in real debating. |
 | A model that gets stuck | Every step has a second try and a plain fallback, so one bad reply does not end the debate. |
 
-These reduce errors; they do not remove them. A "confirmed" mark means a retrieved passage agrees, not that the claim is beyond doubt.
+These reduce errors; they do not remove them. A green mark means the sentence matches a retrieved passage, not that the claim is beyond doubt. With a local model, the three judges weigh the same scorecards in their own way instead of reading separately.
 
 ## More to try
 
@@ -118,6 +120,6 @@ python start.py
 
 The first start builds the interface and downloads the voices (about 200 MB), then opens `http://127.0.0.1:8000`. Add `--no-voice` to skip the download. Without Ollama you can still watch the built-in sample, which was written by hand from real sources.
 
-Any model installed in Ollama can be picked on the home page. For stronger debaters that are quick on any computer, put a Gemini API key in `.env` (see `.env.example`) and Gemini joins the list. Without a graphics card, choose **Quickfire** with **Fast** judging for local models.
+Any model installed in Ollama can be picked on the home page. For stronger debaters that are quick on any computer, put a Gemini API key in `.env` (see `.env.example`) and Gemini joins the list.
 
 Run the tests with `python -m pytest` and, in `frontend`, `npm test`.

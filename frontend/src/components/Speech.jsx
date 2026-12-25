@@ -5,7 +5,7 @@ import { blocks, inline, sentences } from "../lib/text.js"
 import Face from "./Face.jsx"
 
 const RULING = {
-  supported: { word: "Confirmed", Icon: Check },
+  supported: { word: "Matches the source", Icon: Check },
   contradicted: { word: "Contradicted", Icon: X },
   not_covered: { word: "Not settled by the sources", Icon: CircleHelp },
 }

@@ -20,7 +20,7 @@ test("splitting a speech for the voice loses nothing and says no markup", () => 
 test("the moderator introduces both people and announces the result", () => {
   const people = debate.setup.people
   assert.match(welcome(people).join(" "), /left, Arjun Rao, startup founder\. On my right, Meera Kulkarni/)
-  assert.equal(opening(debate.brief.motion, people).at(-1), "Arjun speaks for it, Meera against.")
+  assert.equal(opening(debate.brief, people).at(1), "Arjun speaks for it, Meera against.")
   assert.equal(handover({ kind: "rebuttal", side: "con" }, people), "Meera, your reply.")
   assert.equal(handover({ kind: "answer", side: "con" }, people), "")
   assert.equal(announcement(debate.verdict, people), "The judges have decided, two to one. Meera wins.")

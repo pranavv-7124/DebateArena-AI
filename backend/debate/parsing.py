@@ -176,3 +176,26 @@ def find_quote(quote: str, text: str, threshold: float = 0.72) -> str | None:
         if score > best_score:
             best, best_score = sentence, score
     return best if best_score >= threshold else None
+
+
+def compare_with_sources(text: str, evidence: list[dict]) -> list[dict]:
+    """Sets every sentence that cites a source beside that source. Instant, and never a guess."""
+    sources = {e["id"]: e["text"] for e in evidence}
+    out = []
+    for sentence in sentences(text):
+        tag = next((c for c in citations(sentence) if c in sources), None)
+        if not tag:
+            continue
+        figures, printed = _figures(sentence), _figures(sources[tag])
+        said, source = set(tokens(_CITATION.sub("", sentence))), set(tokens(sources[tag]))
+        shared = len(said & source)
+        if figures - printed:
+            status, note = "not_covered", "The source does not print this figure."
+        elif figures and shared >= 2:
+            status, note = "supported", "The figure is printed in the source."
+        elif shared >= 3 and shared >= 0.4 * len(said):
+            status, note = "supported", "The source uses the same words."
+        else:
+            status, note = "not_covered", "The source is on this subject but does not say this in so many words."
+        out.append({"quote": sentence, "status": status, "note": note, "evidence_id": tag if status == "supported" else ""})
+    return out

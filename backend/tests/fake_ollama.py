@@ -23,8 +23,8 @@ class Stuck(Exception):
 
 
 seen: list[dict] = []
-state = {"wrong_vote": False}
-DELAY = float(os.getenv("FAKE_DELAY", "0"))
+DELAY = float(os.getenv("FAKE_DELAY", "0"))  # seconds per word, to rehearse a slow computer
+state = {"wrong_vote": False, "seconds_per_token": DELAY}
 
 CASES = {
     "FOR": [
@@ -48,22 +48,39 @@ def speaker_reply(task: str) -> str:
     side = "FOR" if re.search(r", for the motion|vote FOR|should pass", task.split("Said so far:")[-1][-900:]) else "AGAINST"
     if "First line MOOD:" in task:
         return "MOOD: amused\nOh, that is a brave thing to say."
+    if "The debate is over" in task:
+        # Always leans to whoever is named first, like a real position bias, with AGAINST slightly ahead.
+        a, b = re.search(r"^REASONING: (.+?) _, (.+?) _,", task, flags=re.M).groups()
+        first_is_pro = f"{a} is FOR:" in task
+        x, y = (7, 7) if first_is_pro else (8, 6)
+        return "\n".join(f"{c}: {a} {x}, {b} {y}, {why}" for c, why in (
+            ("REASONING", "met the staffing point head on"), ("EVIDENCE", "used the nursing source fairly"),
+            ("REBUTTAL", "answered who covers the gap"))) + f"\nCLARITY: {a} 7, {b} 7, both were plain"
+    if "Four lines, one per label:\nWHY" in task:
+        names = re.findall(r"^(.+): what .+ says", task, flags=re.M)
+        return (f"WHY: Staffing was never fully met.\nISSUE: Whether services can compress time\n"
+                f"{names[0]}: You got me on the hospitals.\n{names[1]}: And you nearly had me on the fifth day.")
+    if "stands up and asks" in task:
+        return "Who pays for the extra cover?"
     if "Leaving the stage" in task:
         names = re.findall(r"^(.+): \.\.\.$", task, flags=re.M)
         return f"{names[0]}: You got me on the hospitals.\n{names[1]}: And you nearly had me on the fifth day."
-    if "First line POINT:" in task:
-        covered = task.split("Already covered")[-1] if "Already covered" in task else ""
-        claim, _, words = next(c for c in CASES[side] if c[0].rstrip(".") not in covered)
-        return f"POINT: {claim}\n{words}"
-    if "First line HOLE:" in task:
-        return ("HOLE: Someone is missing from that sum\nYou have counted the hours and left out the person working them. "
-                "Look at who covers the gap when it opens. That is where this breaks, and it is why I cannot follow you there.")
+    if "First line POINTS:" in task:
+        cases = CASES[side][: int(re.search(r"POINTS: (\d)", task.split("Said so far:")[-1])[1])]
+        return "POINTS: " + "; ".join(c[0].rstrip(".") for c in cases) + "\n" + "\n\n".join(c[2] for c in cases)
+    if "First line HOLES:" in task:
+        first = ("You have counted the hours and left out the person working them. "
+                 "Look at who covers the gap when it opens. That is where this breaks, and it is why I cannot follow you there.")
+        if "answers this from" in task:
+            return f"HOLES: Someone is missing from that sum\n{first}"
+        return (f"HOLES: Someone is missing from that sum; One good year proves little\n{first}\n\n"
+                "And one tidy year is only one year. Ask what happens when the money that paid for it runs out. Nobody has told us that yet.")
     if "First line DECISION:" in task:
         return ("DECISION: Pay for cover out of the savings\nI would pay for the extra shift from what the change saves, and publish the bill every year. "
                 "Some managers will hate that. They can explain why to the people on the rota.")
-    if "closes: the last words" in task:
+    if "First line ANSWER:" in task:
         wrong = " Vote AGAINST it, whatever you do." if state["wrong_vote"] and side == "FOR" else ""
-        return ("We started with a question about who pays and we are ending on it. You heard the answer from the ward and from the shop."
+        return ("ANSWER: The person on the rota pays\nWe started with a question about who pays and we are ending on it. You heard the answer from the ward and from the shop."
                 f"{wrong} I am asking you to vote {side} this motion, tonight, with that person in mind.")
     if "one question about it" in task:
         return "So who stands at the bed on the fifth day, and who pays her?"
@@ -102,8 +119,6 @@ def reply_for(body: dict) -> str:
             ],
             "common_ground": "Rest matters.", "advice_pro": "Name the sectors.", "advice_con": "Cost it.",
         })
-    if "audience member" in system:
-        return "Who pays for the extra cover?"
     raise AssertionError(system[:200])
 
 
@@ -131,13 +146,16 @@ async def chat(request: Request):
         return {"model": body["model"], "message": {"role": "assistant", "content": text}, "done": True,
                 "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}
 
+    count = len(text.split())
+    speed = {"eval_count": max(12, count), "eval_duration": int(max(12, count) * state["seconds_per_token"] * 1e9)} if state["seconds_per_token"] else {}
+
     async def feed():
         await asyncio.sleep(DELAY * 15)  # reading the prompt
         for word in text.split(" "):
             await asyncio.sleep(DELAY)
             yield json.dumps({"model": body["model"], "message": {"role": "assistant", "content": word + " "}, "done": False}) + "\n"
         yield json.dumps({"model": body["model"], "message": {"role": "assistant", "content": ""}, "done": True,
-                          "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1}) + "\n"
+                          "done_reason": "stop", "prompt_eval_count": 1, "eval_count": 1, **speed}) + "\n"
 
     return StreamingResponse(feed(), media_type="application/x-ndjson")
 

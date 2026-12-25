@@ -7,7 +7,7 @@ import { announcement, chunks, handover, opening, welcome } from "../src/lib/lin
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)))
 const debate = fold(read("../src/data/sample.json"))
 const { people } = debate.setup
-const lines = [...welcome(people), ...opening(debate.brief.motion, people)].map((say) => ["moderator", say])
+const lines = [...welcome(people), ...opening(debate.brief, people)].map((say) => ["moderator", say])
 for (const turn of debate.turns) {
   if (handover(turn, people)) lines.push(["moderator", handover(turn, people)])
   const person = turn.side === "floor" ? "audience" : people[turn.side].id

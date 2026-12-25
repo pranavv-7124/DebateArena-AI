@@ -91,6 +91,9 @@ def invented_figure(sentence: str, facts: str) -> bool:
     return bool(_FRACTION.search(sentence)) and not _FRACTION.search(facts)
 
 
+_NOT_ABOUT = re.compile(r"^(?:it|this|that)(?:'|’)?s not (?:just |only |simply )?about\b[^.!?]*?(?:[;,–—-]|\bbut)\s*(it(?:'|’)?s about\b)", re.I)
+
+
 def _grams(text: str, size: int) -> set[tuple]:
     words = re.findall(r"[a-z0-9']+", re.sub(r"\[[^\]]*\]", " ", text.lower().replace("’", "'")))
     return {tuple(words[i : i + size]) for i in range(len(words) - size + 1)}
@@ -109,13 +112,14 @@ def spoken_sentences(text: str, *, names: dict[str, str], side: str, facts: str,
     me, them = names[side], names["con" if side == "pro" else "pro"]
     # A model that starts writing the other person's lines is cut off there.
     text = re.split(rf"\n\W*(?:{re.escape(them)}|AUDIENCE|MODERATOR)\W*(?::|chimes|replies|opens)", text, maxsplit=1, flags=re.I)[0]
+    text = re.split(r"(?:^|\n)\W*(?:SCORING|REASONING|EVIDENCE|WHY)\W*:", text, maxsplit=1)[0]  # the next job, begun too early
     text = re.sub(rf"^\W*{re.escape(me)}(?:\s+(?:opens|says|replies))?\s*[:.]\s*", "", text.strip(), flags=re.I)
     text = clean_speech(text, me)
     text = re.sub(r"\[(?!\s*E\d)[^\]\n]{0,60}\]|\((?:[a-z]+ing|laughs|pauses|sighs|smiles)\b[^)]{0,60}\)", "", text)
     text = re.sub(r"\*+([^*\n]+)\*+", r"\1", text).replace("*", "")
     text = re.sub(r"^\s*(?:#+|[-•])\s*", "", text, flags=re.M)
     text = re.sub(r"(?:[–—-]\s+){2,}", "– ", text)
-    text = re.sub(r"^\W*(?:HOLE|DECISION|POINT|MOOD)\W*:[^\n]*\n+", "", text)
+    text = re.sub(r"^\W*(?:HOLES?|DECISION|POINTS?|MOOD|ANSWER)\W*:[^\n]*\n+", "", text)
     if text[:1] in "“\"":
         # Written like a novel: keep what is inside the quote marks and lose the narration.
         said = re.findall(r"[“\"]([^“”\"]+)(?:[”\"]|$)", text)
@@ -131,18 +135,20 @@ def spoken_sentences(text: str, *, names: dict[str, str], side: str, facts: str,
     fakes = {i for i, p in enumerate(parts) if any(c not in sources for c in citations(p))}
     parts = [p if i not in fakes else "" for i, p in enumerate(place_tags(parts, sources))]
     narrated = re.compile(rf"^(?:{re.escape(me)}|She|He) (?:laughs|smiles|sighs|pauses|leans|shrugs|nods|grins|chuckles|shakes|looks)\b", re.I)
+    names_self = re.compile(rf"\b{re.escape(me)}(?:(?:'|’)s)?\b(?! here\b)")  # nobody talks about themselves by name
     kept, seen = [], set()
     for i, sentence in enumerate(parts):
         if i == len(parts) - 1 and not whole[i] and (len(parts) > 1 or not finished):
             continue
         key = re.sub(r"\W+", "", _TAG.sub("", sentence).lower())
-        if not key or narrated.match(sentence) or (key in seen and len(key) > 12):
+        if not key or narrated.match(sentence) or names_self.search(sentence) or (key in seen and len(key) > 12):
             continue
         seen.add(key)
         if invented_figure(sentence, facts) or _WRONG_VOTE[side].search(sentence):
             continue
         if _grams(sentence, 6) & leaked or _grams(sentence, 9) & said:
             continue
+        sentence = _NOT_ABOUT.sub(r"\1", sentence)  # "It's not about X; it's about Y" says only Y
         if opener := _OPENER.match(sentence):  # nobody starts every thought with "Look,"
             if opener.group(1).lower() in used:
                 sentence = sentence[opener.end():]

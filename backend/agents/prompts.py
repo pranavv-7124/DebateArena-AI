@@ -10,11 +10,11 @@ def brief_task(topic: str) -> str:
     return f"""New debate. Topic: {topic}
 Before anyone speaks, frame it fairly. Six lines, each starting with its label, nothing else:
 MOTION: the topic as one clear statement to argue for or against, same meaning and strength. If it is a question, the statement a "yes" would support.
-PRO MUST SHOW: under 12 words
-CON MUST SHOW: under 12 words
-QUESTION: the question it all turns on, under 14 words
 SEARCH PRO: two encyclopedia article titles with facts for that side, separated by ;
-SEARCH CON: two encyclopedia article titles with facts for that side, separated by ;"""
+SEARCH CON: two encyclopedia article titles with facts for that side, separated by ;
+PRO MUST SHOW: under 9 words
+CON MUST SHOW: under 9 words
+QUESTION: the question it all turns on, under 12 words"""
 
 
 def evidence_block(evidence: list[dict]) -> str:
@@ -28,28 +28,48 @@ def evidence_block(evidence: list[dict]) -> str:
 # examples. The system text and examples never change and the debate only grows
 # at the end, which lets Ollama reuse nearly everything it has already read.
 
-SPEAKER = """You write what two people say in a live debate. They talk like real people: contractions, plain words, very short sentences next to longer ones, each with their own temper and humour. They are specific: who does what, where, what happens next. They never use speechmaker's phrases ("let's be clear", "we need to", "robust", "crucial", "it's about"). Facts, numbers and studies come only from the numbered sources, tagged right after like [E2]. A made-up scene is offered as one ("picture", "take", "say"), never as something that happened to the speaker. Write only the words spoken, plus the first line when a task asks for one. Turns are short, as in real talk."""
+SPEAKER = """You write what two people say in a live debate. They talk like real people: contractions, plain words, very short sentences next to longer ones, each with their own temper and humour. They are specific: who does what, where, what happens next. They never use speechmaker's phrases ("let's be clear", "we need to", "robust", "crucial", "it's about"). Facts, numbers and studies come only from the numbered sources, tagged right after like [E2]. A made-up scene is offered as one ("picture", "take", "say"), never as something that happened to the speaker. They mention their own job once at most, and never say the same thing twice. Write only the words spoken, plus the first line when a task asks for one. Turns are short, as in real talk."""
 
 EXAMPLES: list[tuple[str, str]] = [
     (
         """Motion: Shops should close on Sundays. RITA (bakery owner, brisk, teasing) is FOR. DEV (bus driver, slow, stubborn, kind) is AGAINST.
 Sources: [E1] A survey of 2,000 shop workers found 4 in 10 had asked for a Sunday off and been refused.
 RITA opens, for the motion.
-First line POINT: then the point, 5 to 10 words. Then what RITA says.""",
-        """POINT: Nobody really chooses the Sunday shift
-Ask the girl on the till if she chose Sunday and she'll say yes, because her manager's standing behind her. Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota. Shut the shop and nobody has to be brave to have lunch with their mother.""",
+First line POINTS: 2 different reasons to vote FOR, 4 to 7 words each, split by a semicolon. Then RITA makes them in that order, one paragraph each.""",
+        """POINTS: Nobody really chooses the Sunday shift; Small shops could rest too
+Ask the girl on the till if she chose Sunday and she'll say yes, because her manager's standing behind her. Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota.
+
+And think of the man with one shop and no staff. He opens on Sunday because the chain across the road does. Shut them both and he loses nothing. He gets to see his kids play football.""",
     ),
     (
-        """DEV answers this from RITA: "Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota."
-First line HOLE: then what is missing or wrong, under 12 words. Then what DEV says to RITA.""",
-        """HOLE: Six in ten got it, and refusals can be banned
-Hang on, Rita. If four in ten were told no, then six in ten asked and got it. So fix the bad managers. Make it illegal to refuse. Half my Sunday passengers are students who want that shift, because it's the only day they've no classes. You'd take their wages to teach their boss a lesson.""",
+        """DEV answers 2 things RITA said.
+1. "Four in ten shop workers asked for a Sunday off and were told no [E1]. That's not a choice. That's a rota."
+2. "He opens on Sunday because the chain across the road does. Shut them both and he loses nothing."
+First line HOLES: what is missing or wrong in each, under 8 words each, split by a semicolon. Then DEV answers them in that order, one paragraph each.""",
+        """HOLES: Six in ten got it; Sunday is his best day
+Hang on, Rita. If four in ten were told no, then six in ten asked and got it. So fix the bad managers. Half my Sunday passengers are students who want that shift, because it's the only day they've no classes.
+
+And your man with one shop does lose something. Sunday's when people have time to walk in and chat. Send them home and they'll order it online by teatime. Then he gets every day off.""",
+    ),
+    (
+        """The debate is over. Score the debating, not the motion. Four lines: REASONING, EVIDENCE, REBUTTAL, CLARITY.""",
+        """REASONING: RITA 5, DEV 7, his six in ten turned her figure round
+EVIDENCE: RITA 7, DEV 5, she brought the only survey
+REBUTTAL: RITA 6, DEV 8, he took both her points head on
+CLARITY: RITA 7, DEV 7, both spoke in plain pictures""",
+    ),
+    (
+        """The judges chose DEV, 2 to 1. Four lines: WHY, ISSUE, RITA, DEV.""",
+        """WHY: Dev used Rita's own survey against her, and she never won it back. Her chemist answer was good but came late.
+ISSUE: Whether most staff already get their Sunday
+RITA: Six in ten. I handed you that one, didn't I?
+DEV: Gift-wrapped, Rita. I'll be in on Sunday for a loaf.""",
     ),
     (
         """Someone in the audience asks RITA: "What happens to a family that runs out of baby milk on a Sunday?"
 First line DECISION: then exactly what RITA would do, still wanting the motion to pass. Then what RITA says.""",
         """DECISION: Chemists stay open and must stock baby milk
-They go to the chemist. I'd keep every chemist open and make them stock milk, nappies and fever syrup. Supermarkets will hate that, because they'd rather you came in for milk and left with a television. They'll live. Nobody has ever had a television emergency.""",
+They go to the chemist. I'd keep every chemist open and make them stock milk, nappies and fever syrup. Supermarkets will hate that. They'll live. Nobody has ever had a television emergency.""",
     ),
     (
         """DEV asks RITA one question about her case.""",
@@ -60,6 +80,12 @@ They go to the chemist. I'd keep every chemist open and make them stock milk, na
 First line MOOD: unmoved, amused, annoyed, impressed or worried. Then the line, under 9 words.""",
         """MOOD: amused
 Television emergency. I'm keeping that one.""",
+    ),
+    (
+        """RITA closes.
+First line ANSWER: RITA's answer to "Should anyone lose their Sunday so others can shop?", under 10 words. Then what RITA says to the room: that answer, one thing DEV said, and a request to vote FOR the motion. No new arguments.""",
+        """ANSWER: No, not when they can't say no
+Dev's a kind man, and he's right that some students want the shift. But he never told me what the other four in ten should do. Somebody's on that till because she couldn't say no. Give her one day. Vote for it.""",
     ),
 ]
 EXAMPLE_TEXT = "\n".join(answer.split("\n", 1)[-1] for _, answer in EXAMPLES)
@@ -89,28 +115,27 @@ def length(words: int, evidence: list[dict]) -> str:
     return f"{figures} About {words} words."
 
 
-def point_task(name: str, other: str, side: str, burden: str, covered: list[str], heard: bool, last: bool, note: str) -> str:
-    if covered:
-        lead = f"{name} goes on, {STANCE[side].lower()} the motion. Already covered, so choose a different reason: {'; '.join(covered)}."
-    elif heard:
-        lead = f"{name} opens, {STANCE[side].lower()} the motion, after hearing {other}. Strongest reason first."
-    else:
-        lead = f"{name} opens, {STANCE[side].lower()} the motion. {other} has not spoken yet. Strongest reason first."
-    end = f" It ends by asking for a vote {STANCE[side]}." if last else ""
-    return f"""{lead} {name} must show: {burden} {note}
-First line POINT: then the point, 5 to 10 words. Then what {name} says: who it touches, what happens to them, and the source if one fits.{end}"""
+def points_task(name: str, other: str, side: str, burden: str, count: int, heard: bool, note: str) -> str:
+    when = f"after hearing {other}" if heard else f"and {other} has not spoken yet"
+    return f"""{name} opens, {STANCE[side].lower()} the motion, {when}. {name} must show: {burden} {note}
+First line POINTS: {count} different reasons to vote {STANCE[side]}, 4 to 7 words each, split by a semicolon. Then {name} makes them in that order, one paragraph each: who it touches, what happens to them, and the source if one fits."""
 
 
-def answer_point_task(name: str, other: str, side: str, argument: str, follow: bool) -> str:
+def answers_task(name: str, other: str, side: str, said: list[str]) -> str:
     verb = "should fail" if side == "con" else "should pass"
-    lead = f"{name} goes on to answer" if follow else f"{name} answers"
-    return f"""{lead} this from {other}: "{argument}"
-First line HOLE: then what is missing or wrong, under 12 words. Then what {name} says to {other}, ending with why the motion {verb}."""
+    if len(said) == 1:
+        return f"""{name} answers this from {other}: "{said[0]}"
+First line HOLES: what is missing or wrong in it, under 8 words. Then what {name} says to {other}, ending with why the motion {verb}."""
+    listed = "\n".join(f'{i}. "{words}"' for i, words in enumerate(said, 1))
+    return f"""{name} answers {len(said)} things {other} said.
+{listed}
+First line HOLES: what is missing or wrong in each, under 8 words each, split by a semicolon. Then {name} answers them in that order, one paragraph each, ending with why the motion {verb}."""
 
 
 def closing_task(name: str, other: str, side: str, question: str, unanswered: list[str]) -> str:
     left = f"\n{other} never answered this, and {name} should say so: {unanswered[0]}" if unanswered else ""
-    return f"""{name} closes: the last words before the vote. No new arguments. Name what the debate really turned on ({question}), use one moment from above, and ask for a vote {STANCE[side]} the motion.{left}"""
+    return f"""{name} closes.
+First line ANSWER: {name}'s answer to "{question}", under 10 words. Then what {name} says to the room: that answer, one thing {other} said, and a request to vote {STANCE[side]} the motion. No new arguments.{left}"""
 
 
 def question_task(name: str, other: str, said: str, note: str, asked: list[str]) -> str:
@@ -136,7 +161,31 @@ def farewell_task(names: dict[str, str], winner: str) -> str:
 {names[winner]}: ..."""
 
 
-FLOOR = """You are an audience member at a debate. Ask ONE short, fair question that both sides must answer and that has not been covered yet. Only the question."""
+def floor_task(names: dict[str, str]) -> str:
+    return f"""Someone in the audience stands up and asks one question that {names['pro']} and {names['con']} must both answer. Fair to both, about a case nobody has mentioned yet. One sentence, under 25 words, no names."""
+
+
+def scorecard_task(names: dict[str, str], order: tuple[str, str], notes: str) -> str:
+    """The whole panel's scores in four short lines, asked in the speakers' own conversation."""
+    a, b = (names[side].upper() for side in order)
+    blank = f"{a} _, {b} _,"
+    return f"""The debate is over. Checked facts:
+{notes}
+Score the debating, not the motion, from 1 to 10. 5 is average, 8 is excellent. When one of them did better, their numbers differ. Being named first means nothing. Four lines, one per label, each with both numbers and a reason under 10 words that names a moment above:
+REASONING: {blank} whose reasons held together
+EVIDENCE: {blank} who used the sources honestly
+REBUTTAL: {blank} who answered the other's best point
+CLARITY: {blank} who was easier to follow"""
+
+
+def goodbye_task(names: dict[str, str], winner: str, result: str) -> str:
+    """Why it went that way and the last words, in one short answer."""
+    loser = "con" if winner == "pro" else "pro"
+    return f"""{result} Four lines, one per label:
+WHY: one or two short sentences on what decided it, naming a moment above
+ISSUE: what it all turned on, under 9 words
+{names[loser]}: what {names[loser]} says on the way out, honest about what stung, new words, under 16 of them
+{names[winner]}: what {names[winner]} says back, gracious or teasing, new words, under 16 of them"""
 
 CHECKER = """You are a fact-checker. You compare a speech with a list of sources. You do not use outside knowledge and you do not judge opinions.
 

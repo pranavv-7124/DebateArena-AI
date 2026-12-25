@@ -1,5 +1,7 @@
 """Turns ballots into a verdict. The arithmetic is code, never the model."""
 
+import re
+
 CRITERIA = ("reasoning", "evidence", "rebuttal", "clarity")
 
 JUDGES = {
@@ -53,6 +55,33 @@ def merge_orders(key: str, judge: dict, forward: dict, backward: dict) -> dict:
         "order_sensitive": lean[0] * lean[1] < 0,
         "reason": forward["reason"] if abs(lean[0]) >= abs(lean[1]) else backward["reason"],
     }
+
+
+def read_card(raw: str, order: tuple[str, str]) -> dict | None:
+    """Reads 'REASONING: ANA 7, BEN 6, she tied every claim to a cost' for each criterion."""
+    card: dict = {order[0]: {}, order[1]: {}, "reasons": {}}
+    for criterion in CRITERIA:
+        line = re.search(rf"^\W*{criterion}\b[^\d\n]*(\d+)[^\d\n]*?(?:/\s*10)?[^\d\n]*(\d+)(?:\s*/\s*10)?(.*)$", raw, flags=re.I | re.M)
+        if not line:
+            continue
+        for side, value in zip(order, line.groups()):
+            card[side][criterion] = max(1, min(10, int(value)))
+        card["reasons"][criterion] = line.group(3).strip(" ,.;:-–—*_()")
+    found = card["reasons"]
+    if len(found) < 2:
+        return None
+    for side in order:  # a line that went missing counts as this side's average
+        average = round(sum(card[side].values()) / len(found))
+        card[side] = {c: card[side].get(c, average) for c in CRITERIA}
+    return card
+
+
+def card_reason(card: dict, judge: dict) -> str:
+    """The reason that weighed most for this judge: their own criterion first, then the widest gap."""
+    gap = lambda c: abs(card["pro"][c] - card["con"][c])
+    best = max(card["reasons"], key=lambda c: (bool(card["reasons"][c]), judge["weights"][c], gap(c)))
+    reason = card["reasons"][best]
+    return reason[:1].upper() + reason[1:] + ("." if reason else "")
 
 
 def penalties(record: dict) -> list[dict]:

@@ -170,3 +170,22 @@ def test_sources_that_wander_off_the_motion_are_left_out():
             {"title": "US restaurants", "url": "b", "text": "Restaurants in the industry projected losses and staff cuts in the epidemic."}]
     picked = select(["four-day workweek", "restaurant industry staff"], pool, subject="The four-day workweek should be standard")
     assert [p["url"] for p in picked] == ["a"]
+
+
+def test_scorecards_are_read_however_they_are_punctuated():
+    from backend.debate.scoring import card_reason, read_card, JUDGES
+
+    raw = "REASONING: ANA 7, BEN 5, she priced every step\n**EVIDENCE:** ANA 6/10, BEN 8/10 – he quoted the survey exactly\nREBUTTAL: ANA _8_, BEN _6_, she met the rota point"
+    card = read_card(raw, ("con", "pro"))
+    assert (card["con"]["reasoning"], card["pro"]["evidence"], card["pro"]["rebuttal"]) == (7, 8, 6)
+    assert card["con"]["clarity"] == 7, "a missing line takes the average"
+    assert card_reason(card, JUDGES["evidence"]) == "He quoted the survey exactly."
+    assert read_card("I think Ana won.", ("pro", "con")) is None
+
+
+def test_stock_phrases_and_talk_about_oneself_are_trimmed():
+    from backend.debate.repair import tidy
+
+    how = dict(names={"pro": "Tara", "con": "Meera"}, side="con", facts="", sources={})
+    assert tidy("It's not about the numbers; it's about who gets hurt. Tara, ask them.", **how) == "It's about who gets hurt. Tara, ask them."
+    assert tidy("Meera's insistence on this was telling. I asked who pays.", **how) == "I asked who pays."
