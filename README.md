@@ -128,3 +128,7 @@ The first start builds the interface and downloads the voices (about 200 MB), th
 Any model installed in Ollama can be picked on the home page. For stronger debaters that are quick on any computer, put a Gemini API key in `.env` (see `.env.example`) and Gemini joins the list.
 
 Run the tests with `python -m pytest` and, in `frontend`, `npm test`.
+
+## License
+
+Free to use, change and share under the [MIT License](LICENSE).
